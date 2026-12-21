@@ -94,7 +94,9 @@ This does not remove video ads inside streaming apps. Those are stitched into th
 | Ads | Banner at the top and a Sponsored row remain, even with DNS blocking | None |
 | Layout | Fixed. Continue Watching was the sixth row down | Fully customizable |
 
-Current state of the test TV: Amazon home is the default, with autoplay off (Settings > Preferences > Featured Content > Allow Video Autoplay and Allow Audio Autoplay: Off). Projectivy stays installed.
+Current state of the test TV: Projectivy is the default. Amazon home is still installed, with autoplay off (Settings > Preferences > Featured Content > Allow Video Autoplay and Allow Audio Autoplay: Off).
+
+While Projectivy's override is on, it also pulls focus back from the Appstore when that is opened over ADB. To install an app, switch to Amazon home, install from its search, then switch back. The override survives a reboot.
 
 Switch to Projectivy:
 
