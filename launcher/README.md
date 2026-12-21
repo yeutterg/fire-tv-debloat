@@ -14,7 +14,7 @@ That is all. No ads, no recommendations, no network calls except to iCloud for t
 ## Why it is light
 
 - Plain Java against the Android framework. No Gradle, no libraries, no Kotlin runtime.
-- The APK is about 37 KB.
+- The APK is about 42 KB.
 - App artwork is stored at tile size rather than at each app's full banner size.
 - Measured on this TV: about 87 MB while on screen with a photo, about 44 MB while another app is in front.
 - App artwork is cached once per process, and the rows are rebuilt only when their contents change.

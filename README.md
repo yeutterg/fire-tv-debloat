@@ -14,7 +14,7 @@ Everything here is reversible. Nothing is deleted from the TV: packages are disa
 | RAM | 1.8 GB |
 | Audio | Sonos Beam (Gen 2, model `S31`, software 98.1) on HDMI eARC |
 | Remote | Amazon Fire TV Remote over Bluetooth |
-| Launcher | Projectivy Launcher 4.74 |
+| Launcher | Quiet (in [`launcher/`](launcher/)); Projectivy Launcher 4.74 was tried first and later uninstalled |
 
 Other Fire OS 8 TVs should behave similarly, but package names vary by model. Check with `adb shell pm list packages` first.
 
@@ -22,7 +22,7 @@ Other Fire OS 8 TVs should behave similarly, but package names vary by model. Ch
 
 1. Disables 24 Amazon packages: content recognition, ad services, telemetry, unused Amazon apps and promos. See [`packages-disable.txt`](packages-disable.txt).
 2. Halves system animation durations.
-3. Sets up [Projectivy Launcher](https://github.com/spocky/miproja1) as an optional replacement home screen. See "Which home screen" below for the trade-off.
+3. Replaces the home screen, first with [Projectivy Launcher](https://github.com/spocky/miproja1) and then with Quiet, a small launcher in this repo. See "Which home screen" below for the trade-off.
 4. Turns off the TV's data collection settings.
 5. Blocks ad and tracking domains at the router.
 
@@ -94,7 +94,7 @@ This does not remove video ads inside streaming apps. Those are stitched into th
 | Ads | Banner at the top and a Sponsored row remain, even with DNS blocking | None |
 | Layout | Fixed. Continue Watching was the sixth row down | Fully customizable |
 
-Current state of the test TV: Quiet (below) is the default, with Projectivy installed as a fallback. Amazon home is still installed, with autoplay off (Settings > Preferences > Featured Content > Allow Video Autoplay and Allow Audio Autoplay: Off).
+Current state of the test TV: Quiet (below) is the default. Projectivy was uninstalled once Quiet worked. Amazon home is still installed as the fallback, with autoplay off (Settings > Preferences > Featured Content > Allow Video Autoplay and Allow Audio Autoplay: Off).
 
 While Projectivy's override is on, it also pulls focus back from the Appstore when that is opened over ADB. To install an app, switch to Amazon home, install from its search, then switch back. The override survives a reboot.
 
@@ -115,9 +115,11 @@ adb -s <tv-ip>:5555 shell settings put secure accessibility_enabled 0
 
 ## Quiet, a custom launcher
 
-[`launcher/`](launcher/) holds a minimal open-source home screen built for this TV: a photo background from an iCloud Shared Album, the time, a settings gear, in-progress titles and recent apps. It is the current home screen on the test TV; Projectivy stays installed as a fallback. See its README.
+[`launcher/`](launcher/) holds a minimal open-source home screen built for this TV: a photo background from an iCloud Shared Album, the time, a settings gear, in-progress titles and recent apps. It is the current home screen on the test TV. See its README.
 
 ## Projectivy Launcher
+
+No longer installed on the test TV; these notes are kept for anyone who prefers it.
 
 Fire OS does not allow choosing a default home app, so Projectivy uses an accessibility service to catch the Home button. Amazon's launcher stays installed as the fallback.
 
