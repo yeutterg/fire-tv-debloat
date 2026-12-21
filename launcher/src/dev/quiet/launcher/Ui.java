@@ -106,20 +106,34 @@ final class Ui {
         return t;
     }
 
-    /** Gear (settings) and 3x3 grid (all apps) glyphs, drawn so no image assets are needed. */
+    /** Gear (settings), sun (brightness) and 3x3 grid (all apps) glyphs, drawn so no image assets are needed. */
     static final class Glyph extends Drawable {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final boolean gear;
+        static final int GRID = 0, GEAR = 1, SUN = 2;
+        private final int kind;
 
-        Glyph(boolean gear) {
-            this.gear = gear;
+        Glyph(boolean gear) { this(gear ? GEAR : GRID); }
+
+        Glyph(int kind) {
+            this.kind = kind;
             p.setColor(0xFFFFFFFF);
         }
 
         @Override public void draw(Canvas c) {
             RectF b = new RectF(getBounds());
             float cx = b.centerX(), cy = b.centerY(), r = Math.min(b.width(), b.height()) / 2f;
-            if (gear) {
+            if (kind == SUN) {
+                p.setStyle(Paint.Style.FILL);
+                c.drawCircle(cx, cy, r * 0.40f, p);
+                p.setStyle(Paint.Style.STROKE);
+                p.setStrokeWidth(r * 0.15f);
+                p.setStrokeCap(Paint.Cap.ROUND);
+                for (int i = 0; i < 8; i++) {
+                    double a = Math.PI / 4 * i;
+                    float dx = (float) Math.cos(a), dy = (float) Math.sin(a);
+                    c.drawLine(cx + dx * r * 0.64f, cy + dy * r * 0.64f, cx + dx * r * 0.90f, cy + dy * r * 0.90f, p);
+                }
+            } else if (kind == GEAR) {
                 // A filled cog: eight flat-topped teeth around a ring, with a round hole.
                 int teeth = 8;
                 float ro = r * 0.98f, ri = r * 0.70f;

@@ -5,7 +5,7 @@ A minimal home screen for Fire TV, written for the TV in this repo (TCL 58S571F,
 What is on screen:
 
 - A photo from an iCloud Shared Album as the background (black if no album is set).
-- The time and a settings gear, top right.
+- The time, a settings gear and a brightness button, top right. Select the sun, then Up and Down change the screen brightness in 10% steps; Back or Select closes it.
 - A row of in-progress titles. Hidden when there are none.
 - A row of the eight most recently opened apps, ending in an All Apps tile.
 
@@ -16,7 +16,7 @@ That is all. No ads, no recommendations, no network calls except to iCloud for t
 - Plain Java against the Android framework. No Gradle, no libraries, no Kotlin runtime.
 - The APK is about 42 KB.
 - App artwork is stored at tile size rather than at each app's full banner size.
-- Measured on this TV: about 87 MB while on screen with a photo, about 44 MB while another app is in front.
+- Measured on this TV: about 91 MB while on screen with a photo, about 44 MB while another app is in front.
 - App artwork is cached once per process, and the rows are rebuilt only when their contents change.
 - One background photo is held in memory, two during a crossfade, none while another app is in front.
 - At most 15 photos are stored, each cropped to exactly screen size, about 6 MB.
@@ -41,6 +41,7 @@ adb -s $TV install -r build/quiet.apk
 
 # Recent apps: let it read when each app was last used (covers apps opened by voice).
 adb -s $TV shell appops set $P GET_USAGE_STATS allow
+adb -s $TV shell appops set $P WRITE_SETTINGS allow
 
 # In-progress titles: Android's Watch Next list, plus what apps report as now playing.
 adb -s $TV shell pm grant $P android.permission.READ_TV_LISTINGS
@@ -82,6 +83,7 @@ The album is not copied to the TV, and only landscape photos are used (portraits
 |---|---|
 | Internet | Fetching the album from iCloud |
 | Usage access | Sorting apps by last opened |
+| Modify system settings | The brightness button (Android's `screen_brightness` setting) |
 | TV listings | Reading the Watch Next list |
 | Notification listener | Android's gate for reading what is playing. Notifications themselves are never read |
 | Accessibility service | The Home button |

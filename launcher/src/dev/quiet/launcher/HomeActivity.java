@@ -9,7 +9,9 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.Settings;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
@@ -40,7 +42,11 @@ public class HomeActivity extends Activity {
     private File showing;
     private final Bitmap[] held = new Bitmap[2];
     private String sig = "";
-    private boolean visible;
+    private boolean visible, adjusting;
+    private static final int SLIDER_DP = 132;
+    private ImageView sun;
+    private FrameLayout slider;
+    private View level;
 
     private final Runnable rotate = new Runnable() {
         @Override public void run() {
@@ -78,33 +84,57 @@ public class HomeActivity extends Activity {
         clock.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
         clock.setLetterSpacing(0.02f);
         clock.setShadowLayer(12f, 0f, 2f, 0x8C000000);
-        final ImageView gear = new ImageView(this);
-        gear.setImageDrawable(new Ui.Glyph(true));
-        gear.setFocusable(true);
-        gear.setAlpha(0.85f);
-        int pad = Ui.dp(this, 6);
-        gear.setPadding(pad, pad, pad, pad);
-        final GradientDrawable ring = new GradientDrawable();
-        ring.setShape(GradientDrawable.OVAL);
-        ring.setColor(0x00FFFFFF);
-        gear.setBackground(ring);
-        gear.setOnFocusChangeListener(new View.OnFocusChangeListener() {
-            @Override public void onFocusChange(View v, boolean f) {
-                ring.setColor(f ? 0x4DFFFFFF : 0x00FFFFFF);
-                gear.setAlpha(f ? 1f : 0.85f);
-                gear.animate().scaleX(f ? 1.15f : 1f).scaleY(f ? 1.15f : 1f).setDuration(160).start();
-            }
-        });
+        final ImageView gear = topButton(Ui.Glyph.GEAR);
         gear.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { startActivity(new Intent(HomeActivity.this, SettingsActivity.class)); }
         });
+        sun = topButton(Ui.Glyph.SUN);
+        sun.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { adjust(!adjusting); }
+        });
+        sun.setOnKeyListener(new View.OnKeyListener() {
+            @Override public boolean onKey(View v, int code, KeyEvent e) {
+                if (!adjusting) return false;
+                boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
+                if (code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN) {
+                    if (down) setBrightness(brightness() + (code == KeyEvent.KEYCODE_DPAD_UP ? 10 : -10));
+                    return true;
+                }
+                if (code == KeyEvent.KEYCODE_BACK) {
+                    if (!down) adjust(false);
+                    return true;
+                }
+                return false;
+            }
+        });
         LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(Ui.dp(this, 36), Ui.dp(this, 36));
         gl.rightMargin = Ui.dp(this, 10);
-        top.addView(gear, gl);
+        // Left and Right stay within the two buttons; only Down returns to the rows.
+        sun.setId(View.generateViewId());
+        gear.setId(View.generateViewId());
+        sun.setNextFocusLeftId(sun.getId());
+        sun.setNextFocusRightId(gear.getId());
+        sun.setNextFocusUpId(sun.getId());
+        gear.setNextFocusLeftId(sun.getId());
+        gear.setNextFocusRightId(gear.getId());
+        gear.setNextFocusUpId(gear.getId());
+        top.addView(sun, gl);
+        top.addView(gear, new LinearLayout.LayoutParams(gl));
         top.addView(clock);
         FrameLayout.LayoutParams tl = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
         tl.setMargins(0, h / 22, w / 24, 0);
         root.addView(top, tl);
+
+        // Brightness slider: a tall capsule that appears under the sun button while adjusting.
+        slider = new FrameLayout(this);
+        slider.setBackgroundColor(0x99505056);
+        Ui.round(slider, Ui.dp(this, 9));
+        level = new View(this);
+        level.setBackgroundColor(0xFFFFFFFF);
+        slider.addView(level, new FrameLayout.LayoutParams(-1, 0, Gravity.BOTTOM));
+        slider.setAlpha(0f);
+        slider.setVisibility(View.GONE);
+        root.addView(slider, new FrameLayout.LayoutParams(Ui.dp(this, 18), Ui.dp(this, SLIDER_DP)));
 
         LinearLayout rows = new LinearLayout(this);
         rows.setOrientation(LinearLayout.VERTICAL);
@@ -121,6 +151,73 @@ public class HomeActivity extends Activity {
         rl.bottomMargin = h / 40;
         root.addView(rows, rl);
         setContentView(root);
+    }
+
+    /** A round icon button for the top corner. */
+    private ImageView topButton(int glyph) {
+        final ImageView v = new ImageView(this);
+        v.setImageDrawable(new Ui.Glyph(glyph));
+        v.setFocusable(true);
+        v.setAlpha(0.85f);
+        int pad = Ui.dp(this, 6);
+        v.setPadding(pad, pad, pad, pad);
+        final GradientDrawable ring = new GradientDrawable();
+        ring.setShape(GradientDrawable.OVAL);
+        ring.setColor(0x00FFFFFF);
+        v.setBackground(ring);
+        v.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override public void onFocusChange(View x, boolean f) {
+                ring.setColor(f ? 0x4DFFFFFF : 0x00FFFFFF);
+                v.setAlpha(f ? 1f : 0.85f);
+                v.animate().scaleX(f ? 1.15f : 1f).scaleY(f ? 1.15f : 1f).setDuration(160).start();
+                if (!f && v == sun) adjust(false);
+            }
+        });
+        return v;
+    }
+
+    /** Screen brightness as a percentage, from the system setting the TV's panel follows. */
+    private int brightness() {
+        int raw = Settings.System.getInt(getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, 255);
+        return Math.round(raw * 10f / 255f) * 10;
+    }
+
+    private void setBrightness(int pct) {
+        pct = Math.max(10, Math.min(100, pct));
+        try {
+            Settings.System.putInt(getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, Math.round(pct * 255f / 100f));
+        } catch (RuntimeException e) {
+            // Not allowed to change the system setting: dim this screen only.
+            android.view.WindowManager.LayoutParams lp = getWindow().getAttributes();
+            lp.screenBrightness = pct / 100f;
+            getWindow().setAttributes(lp);
+        }
+        showLevel(pct);
+    }
+
+    private void showLevel(int pct) {
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) level.getLayoutParams();
+        lp.height = Ui.dp(this, SLIDER_DP) * pct / 100;
+        level.setLayoutParams(lp);
+    }
+
+    /** Enters or leaves brightness mode, where Up and Down change the level. */
+    private void adjust(boolean on) {
+        if (on == adjusting) return;
+        adjusting = on;
+        if (on) {
+            int[] at = new int[2];
+            sun.getLocationInWindow(at);
+            slider.setTranslationX(at[0] + (sun.getWidth() - Ui.dp(this, 18)) / 2f);
+            slider.setTranslationY(at[1] + sun.getHeight() + Ui.dp(this, 12));
+            showLevel(brightness());
+            slider.setVisibility(View.VISIBLE);
+            slider.animate().alpha(1f).setDuration(160).withEndAction(null).start();
+        } else {
+            slider.animate().alpha(0f).setDuration(160).withEndAction(new Runnable() {
+                @Override public void run() { slider.setVisibility(View.GONE); }
+            }).start();
+        }
     }
 
     private HorizontalScrollView scroller(LinearLayout row) {
@@ -150,6 +247,7 @@ public class HomeActivity extends Activity {
     @Override protected void onPause() {
         super.onPause();
         visible = false;
+        adjust(false);
         ui.removeCallbacks(rotate);
     }
 
@@ -259,7 +357,7 @@ public class HomeActivity extends Activity {
         });
         appsRow.addView(all);
         View first = shows.isEmpty() ? appsRow.getChildAt(0) : showsRow.getChildAt(0);
-        if (first != null) first.requestFocus();
+        if (first != null && !sun.isFocused()) first.requestFocus();
     }
 
     private void nextPhoto() {
