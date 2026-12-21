@@ -5,6 +5,7 @@ import android.graphics.Canvas;
 import android.graphics.ColorFilter;
 import android.graphics.Outline;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.PixelFormat;
 import android.graphics.RectF;
 import android.graphics.Typeface;
@@ -21,6 +22,7 @@ import android.widget.TextView;
 /** Small view helpers shared by the three screens. */
 final class Ui {
     static final String PREFS = "quiet";
+    static final android.view.animation.Interpolator EASE = new android.view.animation.DecelerateInterpolator(1.6f);
 
     static int dp(Context c, float v) {
         return Math.round(v * c.getResources().getDisplayMetrics().density);
@@ -54,7 +56,11 @@ final class Ui {
 
             art = new FrameLayout(c);
             art.setBackgroundColor(0xFF1C1C22);
-            round(art, dp(c, 8));
+            round(art, dp(c, 11));
+            if (android.os.Build.VERSION.SDK_INT >= 28) {
+                art.setOutlineSpotShadowColor(0xFF000000);
+                art.setOutlineAmbientShadowColor(0xFF000000);
+            }
             image = new ImageView(c);
             image.setScaleType(ImageView.ScaleType.CENTER_CROP);
             art.addView(image, new FrameLayout.LayoutParams(-1, -1));
@@ -68,20 +74,22 @@ final class Ui {
             }
             addView(art, new LayoutParams(w, h));
 
-            label = text(c, title, 12, 0xFFFFFFFF);
+            label = text(c, title, 13, 0xFFFFFFFF);
+            label.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
             label.setGravity(Gravity.CENTER_HORIZONTAL);
             label.setSingleLine(true);
             label.setEllipsize(TextUtils.TruncateAt.END);
             label.setAlpha(0f);
             LayoutParams tl = new LayoutParams(w, LayoutParams.WRAP_CONTENT);
-            tl.topMargin = dp(c, 10);
+            tl.topMargin = dp(c, 13);
             addView(label, tl);
 
             setOnFocusChangeListener(new OnFocusChangeListener() {
                 @Override public void onFocusChange(View v, boolean f) {
-                    float s = f ? 1.12f : 1f;
-                    art.animate().scaleX(s).scaleY(s).translationZ(f ? dp(getContext(), 12) : 0).setDuration(120).start();
-                    label.animate().alpha(f ? 1f : 0f).setDuration(120).start();
+                    float s = f ? 1.15f : 1f;
+                    art.animate().scaleX(s).scaleY(s).translationZ(f ? dp(getContext(), 22) : 0)
+                            .setDuration(160).setInterpolator(EASE).start();
+                    label.animate().alpha(f ? 1f : 0f).translationY(f ? dp(getContext(), 4) : 0).setDuration(160).start();
                 }
             });
         }
@@ -93,7 +101,8 @@ final class Ui {
         t.setTextSize(sp);
         t.setTextColor(color);
         t.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
-        t.setShadowLayer(6f, 0f, 1f, 0x99000000);
+        t.setLetterSpacing(0.01f);
+        t.setShadowLayer(10f, 0f, 2f, 0x8C000000);
         return t;
     }
 
@@ -111,16 +120,27 @@ final class Ui {
             RectF b = new RectF(getBounds());
             float cx = b.centerX(), cy = b.centerY(), r = Math.min(b.width(), b.height()) / 2f;
             if (gear) {
-                p.setStyle(Paint.Style.STROKE);
-                p.setStrokeCap(Paint.Cap.BUTT);
-                p.setStrokeWidth(r * 0.34f);
-                for (int i = 0; i < 8; i++) {
-                    double a = Math.PI * i / 4;
-                    c.drawLine(cx + (float) Math.cos(a) * r * 0.6f, cy + (float) Math.sin(a) * r * 0.6f,
-                            cx + (float) Math.cos(a) * r * 0.95f, cy + (float) Math.sin(a) * r * 0.95f, p);
+                // A filled cog: eight flat-topped teeth around a ring, with a round hole.
+                int teeth = 8;
+                float ro = r * 0.98f, ri = r * 0.70f;
+                double step = 2 * Math.PI / teeth, outer = step * 0.17, inner = step * 0.27;
+                Path g = new Path();
+                RectF ring = new RectF(cx - ri, cy - ri, cx + ri, cy + ri);
+                for (int i = 0; i < teeth; i++) {
+                    double a = step * i;
+                    float x0 = cx + (float) Math.cos(a - inner) * ri, y0 = cy + (float) Math.sin(a - inner) * ri;
+                    if (i == 0) g.moveTo(x0, y0); else g.lineTo(x0, y0);
+                    g.lineTo(cx + (float) Math.cos(a - outer) * ro, cy + (float) Math.sin(a - outer) * ro);
+                    g.lineTo(cx + (float) Math.cos(a + outer) * ro, cy + (float) Math.sin(a + outer) * ro);
+                    g.lineTo(cx + (float) Math.cos(a + inner) * ri, cy + (float) Math.sin(a + inner) * ri);
+                    g.arcTo(ring, (float) Math.toDegrees(a + inner), (float) Math.toDegrees(step - 2 * inner));
                 }
-                p.setStrokeWidth(r * 0.36f);
-                c.drawCircle(cx, cy, r * 0.52f, p);
+                g.close();
+                Path hole = new Path();
+                hole.addCircle(cx, cy, r * 0.30f, Path.Direction.CW);
+                g.op(hole, Path.Op.DIFFERENCE);
+                p.setStyle(Paint.Style.FILL);
+                c.drawPath(g, p);
             } else {
                 p.setStyle(Paint.Style.FILL);
                 float cell = r * 0.36f, step = r * 0.56f;

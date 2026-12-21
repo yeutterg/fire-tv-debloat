@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Quiet" parent="@android:style/Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowBackground">@android:color/black</item>
+        <!-- Deeper focus shadows than the platform default, so a focused tile lifts off a photo. -->
+        <item name="android:ambientShadowAlpha">0.28</item>
+        <item name="android:spotShadowAlpha">0.62</item>
+    </style>
+</resources>

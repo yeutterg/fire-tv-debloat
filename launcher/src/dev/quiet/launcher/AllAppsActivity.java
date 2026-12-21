@@ -23,7 +23,10 @@ public class AllAppsActivity extends Activity {
         col.setClipChildren(false);
         col.setClipToPadding(false);
         col.setPadding(w / 22, w / 30, w / 22, w / 30);
-        col.addView(Ui.text(this, "All Apps", 20, 0xFFFFFFFF));
+        android.widget.TextView title = Ui.text(this, "All Apps", 30, 0xFFFFFFFF);
+        title.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD));
+        title.setPadding(Ui.dp(this, 9), 0, 0, Ui.dp(this, 6));
+        col.addView(title);
         ScrollView sv = new ScrollView(this);
         sv.setClipChildren(false);
         sv.setVerticalScrollBarEnabled(false);
@@ -47,7 +50,7 @@ public class AllAppsActivity extends Activity {
                 row = new LinearLayout(this);
                 row.setClipChildren(false);
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
-                lp.topMargin = Ui.dp(this, 18);
+                lp.topMargin = Ui.dp(this, 22);
                 col.addView(row, lp);
             }
             final Apps.App a = apps.get(i);

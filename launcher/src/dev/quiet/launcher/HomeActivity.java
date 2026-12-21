@@ -27,7 +27,7 @@ import java.util.concurrent.Executors;
 /** The home screen: a photo, the time, a settings gear, in-progress titles and recent apps. Nothing else. */
 public class HomeActivity extends Activity {
     static final ExecutorService bg = Executors.newSingleThreadExecutor();
-    private static final long ROTATE_MS = 5 * 60 * 1000, SYNC_MS = 12L * 3600 * 1000;
+    private static final long ROTATE_MS = 12 * 1000, SYNC_MS = 12L * 3600 * 1000;
     private static final int RECENT = 8;
 
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -36,8 +36,9 @@ public class HomeActivity extends Activity {
     private int front, w, h;
     private LinearLayout showsRow, appsRow;
     private HorizontalScrollView showsScroll, appsScroll;
-    private List<File> photos = new ArrayList<File>();
+    private List<File> photos = new ArrayList<File>(), order = new ArrayList<File>();
     private File showing;
+    private final Bitmap[] held = new Bitmap[2];
     private String sig = "";
     private boolean visible;
 
@@ -64,7 +65,7 @@ public class HomeActivity extends Activity {
         }
         View scrim = new View(this);
         scrim.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0x73000000, 0x00000000, 0xD9000000}));
+                new int[]{0x66000000, 0x00000000, 0x00000000, 0x40000000, 0xC7000000}));
         root.addView(scrim, new FrameLayout.LayoutParams(-1, -1));
 
         LinearLayout top = new LinearLayout(this);
@@ -72,14 +73,16 @@ public class HomeActivity extends Activity {
         TextClock clock = new TextClock(this);
         clock.setFormat12Hour("h:mm");
         clock.setFormat24Hour("H:mm");
-        clock.setTextSize(22);
+        clock.setTextSize(21);
         clock.setTextColor(0xFFFFFFFF);
-        clock.setShadowLayer(8f, 0f, 1f, 0x99000000);
+        clock.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+        clock.setLetterSpacing(0.02f);
+        clock.setShadowLayer(12f, 0f, 2f, 0x8C000000);
         final ImageView gear = new ImageView(this);
         gear.setImageDrawable(new Ui.Glyph(true));
         gear.setFocusable(true);
-        gear.setAlpha(0.7f);
-        int pad = Ui.dp(this, 7);
+        gear.setAlpha(0.85f);
+        int pad = Ui.dp(this, 6);
         gear.setPadding(pad, pad, pad, pad);
         final GradientDrawable ring = new GradientDrawable();
         ring.setShape(GradientDrawable.OVAL);
@@ -87,15 +90,16 @@ public class HomeActivity extends Activity {
         gear.setBackground(ring);
         gear.setOnFocusChangeListener(new View.OnFocusChangeListener() {
             @Override public void onFocusChange(View v, boolean f) {
-                ring.setColor(f ? 0x55FFFFFF : 0x00FFFFFF);
-                gear.setAlpha(f ? 1f : 0.7f);
+                ring.setColor(f ? 0x4DFFFFFF : 0x00FFFFFF);
+                gear.setAlpha(f ? 1f : 0.85f);
+                gear.animate().scaleX(f ? 1.15f : 1f).scaleY(f ? 1.15f : 1f).setDuration(160).start();
             }
         });
         gear.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { startActivity(new Intent(HomeActivity.this, SettingsActivity.class)); }
         });
-        LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(Ui.dp(this, 34), Ui.dp(this, 34));
-        gl.rightMargin = Ui.dp(this, 12);
+        LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(Ui.dp(this, 36), Ui.dp(this, 36));
+        gl.rightMargin = Ui.dp(this, 10);
         top.addView(gear, gl);
         top.addView(clock);
         FrameLayout.LayoutParams tl = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
@@ -125,7 +129,7 @@ public class HomeActivity extends Activity {
         s.setFocusable(false);
         s.setClipChildren(false);
         s.setClipToPadding(false);
-        s.setPadding(w / 28, Ui.dp(this, 16), w / 28, Ui.dp(this, 4));
+        s.setPadding(w / 26, Ui.dp(this, 22), w / 26, Ui.dp(this, 8));
         row.setClipChildren(false);
         row.setClipToPadding(false);
         s.addView(row, new FrameLayout.LayoutParams(-2, -2));
@@ -152,10 +156,10 @@ public class HomeActivity extends Activity {
     /** While another app is in front, hold no photo in memory. */
     @Override protected void onStop() {
         super.onStop();
-        for (ImageView v : photo) {
-            v.animate().cancel();
-            v.setAlpha(0f);
-            v.setImageDrawable(null);
+        for (int i = 0; i < 2; i++) {
+            photo[i].animate().cancel();
+            photo[i].setAlpha(0f);
+            release(i);
         }
         showing = null;
     }
@@ -264,8 +268,13 @@ public class HomeActivity extends Activity {
             photo[1].setAlpha(0f);
             return;
         }
-        File pick = photos.get(rnd.nextInt(photos.size()));
-        if (pick.equals(showing) && photos.size() > 1) pick = photos.get((photos.indexOf(pick) + 1) % photos.size());
+        // Walk a shuffled order so every photo is seen once before any repeats.
+        if (order.isEmpty() || !photos.containsAll(order)) {
+            order = new ArrayList<File>(photos);
+            java.util.Collections.shuffle(order, rnd);
+            if (order.size() > 1 && order.get(0).equals(showing)) order.add(order.remove(0));
+        }
+        File pick = order.remove(0);
         final File f = pick;
         bg.execute(new Runnable() {
             @Override public void run() {
@@ -285,19 +294,29 @@ public class HomeActivity extends Activity {
                         final ImageView in = photo[1 - front], out = photo[front];
                         front = 1 - front;
                         showing = f;
+                        final int inIdx = front, outIdx = 1 - front;
+                        release(inIdx);
+                        held[inIdx] = bm;
                         in.setImageBitmap(bm);
                         in.setAlpha(0f);
                         restack();
-                        in.animate().alpha(1f).setDuration(700).withEndAction(new Runnable() {
+                        in.animate().alpha(1f).setDuration(1200).withEndAction(new Runnable() {
                             @Override public void run() {
                                 out.setAlpha(0f);
-                                out.setImageDrawable(null);
+                                release(outIdx);
                             }
                         }).start();
                     }
                 });
             }
         });
+    }
+
+    /** Frees a photo's memory at once instead of waiting for the garbage collector. */
+    private void release(int i) {
+        photo[i].setImageDrawable(null);
+        if (held[i] != null) held[i].recycle();
+        held[i] = null;
     }
 
     /** Puts the incoming photo just above the outgoing one, below the scrim and rows. */

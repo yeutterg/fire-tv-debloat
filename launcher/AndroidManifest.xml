@@ -7,7 +7,7 @@
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <application android:label="@string/app" android:icon="@drawable/icon" android:banner="@drawable/banner"
-        android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:allowBackup="false">
+        android:theme="@style/Quiet" android:allowBackup="false">
         <activity android:name=".HomeActivity" android:launchMode="singleTask" android:exported="true"
             android:screenOrientation="landscape" android:configChanges="keyboard|keyboardHidden|navigation">
             <intent-filter>

@@ -23,11 +23,11 @@ import java.util.Set;
 /**
  * Shows photos from an iCloud Shared Album (one with "Public Website" on) without mirroring it.
  * The TV keeps at most CACHE photos, each shrunk to screen size (about 0.4 MB), and each sync
- * swaps SWAP of them for other random photos from the album. Uses the same unauthenticated web
+ * replaces them with another random set from the album. Uses the same unauthenticated web
  * endpoints as the album's public page. No Apple login.
  */
 final class Album {
-    static final int CACHE = 12, SWAP = 4, LONG_EDGE = 1920;
+    static final int CACHE = 15, SWAP = 15, W = 1920, H = 1080;
     private static final String B62 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
     private static volatile boolean running;
 
@@ -171,24 +171,26 @@ final class Album {
         in.close();
         h.disconnect();
         if (tmp.length() < 1024) { tmp.delete(); throw new Exception("download failed"); }
-        // Re-save at screen size so each photo costs a fraction of the original on disk.
+        // Re-save cropped to exactly the screen's shape and size: less disk, and less memory when shown.
         android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
         o.inJustDecodeBounds = true;
         android.graphics.BitmapFactory.decodeFile(tmp.getPath(), o);
-        int edge = Math.max(o.outWidth, o.outHeight), sample = 1;
-        while (edge / (sample * 2) >= LONG_EDGE) sample *= 2;
+        int sample = 1;
+        while (o.outWidth / (sample * 2) >= W && o.outHeight / (sample * 2) >= H) sample *= 2;
         o = new android.graphics.BitmapFactory.Options();
         o.inSampleSize = sample;
         android.graphics.Bitmap bm = android.graphics.BitmapFactory.decodeFile(tmp.getPath(), o);
         tmp.delete();
         if (bm == null) throw new Exception("not an image");
-        edge = Math.max(bm.getWidth(), bm.getHeight());
-        if (edge > LONG_EDGE) {
-            android.graphics.Bitmap small = android.graphics.Bitmap.createScaledBitmap(bm,
-                    bm.getWidth() * LONG_EDGE / edge, bm.getHeight() * LONG_EDGE / edge, true);
-            bm.recycle();
-            bm = small;
-        }
+        float scale = Math.max((float) W / bm.getWidth(), (float) H / bm.getHeight());
+        int cw = Math.min(bm.getWidth(), Math.round(W / scale)), ch = Math.min(bm.getHeight(), Math.round(H / scale));
+        // Portraits keep their upper part, where faces usually are; landscapes are centred.
+        int top = bm.getHeight() > bm.getWidth() ? (bm.getHeight() - ch) / 4 : (bm.getHeight() - ch) / 2;
+        android.graphics.Matrix m = new android.graphics.Matrix();
+        if (scale < 1f) m.setScale(scale, scale);
+        android.graphics.Bitmap fit = android.graphics.Bitmap.createBitmap(bm, (bm.getWidth() - cw) / 2, top, cw, ch, m, true);
+        if (fit != bm) bm.recycle();
+        bm = fit;
         FileOutputStream fo = new FileOutputStream(tmp);
         bm.compress(android.graphics.Bitmap.CompressFormat.JPEG, 86, fo);
         fo.close();

@@ -28,8 +28,11 @@ public class SettingsActivity extends Activity {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(w / 5, w / 14, w / 5, 0);
-        TextView title = Ui.text(this, "Settings", 22, 0xFFFFFFFF);
-        title.setPadding(Ui.dp(this, 16), 0, 0, Ui.dp(this, 14));
+        TextView title = Ui.text(this, "Settings", 30, 0xFFFFFFFF);
+        title.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD));
+        title.setPadding(Ui.dp(this, 4), 0, 0, Ui.dp(this, 18));
+        col.setClipChildren(false);
+        col.setClipToPadding(false);
         col.addView(title);
 
         row(col, "TV Settings", new Runnable() {
@@ -65,23 +68,31 @@ public class SettingsActivity extends Activity {
         try { startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception ignored) { }
     }
 
+    /** A list cell in the tvOS manner: soft grey at rest, white with dark text and a lift when focused. */
     private TextView row(LinearLayout col, String label, final Runnable action) {
         final TextView t = Ui.text(this, label, 16, 0xFFFFFFFF);
-        int p = Ui.dp(this, 16);
+        t.setShadowLayer(0f, 0f, 0f, 0);
+        t.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+        t.setLineSpacing(Ui.dp(this, 3), 1f);
+        int p = Ui.dp(this, 18);
         t.setPadding(p, p * 3 / 4, p, p * 3 / 4);
         t.setFocusable(true);
-        t.setAlpha(0.65f);
-        Ui.round(t, Ui.dp(this, 8));
+        t.setBackgroundColor(0x1FFFFFFF);
+        Ui.round(t, Ui.dp(this, 12));
         t.setOnFocusChangeListener(new View.OnFocusChangeListener() {
             @Override public void onFocusChange(View v, boolean f) {
-                t.setBackgroundColor(f ? 0x33FFFFFF : 0x00000000);
-                t.setAlpha(f ? 1f : 0.65f);
+                t.setBackgroundColor(f ? 0xF2FFFFFF : 0x1FFFFFFF);
+                t.setTextColor(f ? 0xFF111114 : 0xFFFFFFFF);
+                t.animate().scaleX(f ? 1.03f : 1f).scaleY(f ? 1.03f : 1f).translationZ(f ? Ui.dp(SettingsActivity.this, 14) : 0)
+                        .setDuration(160).setInterpolator(Ui.EASE).start();
             }
         });
         t.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { action.run(); }
         });
-        col.addView(t, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.bottomMargin = Ui.dp(this, 8);
+        col.addView(t, lp);
         return t;
     }
 

@@ -17,7 +17,8 @@ fi
 "$BT/aapt2" compile --dir res -o build/res.zip
 "$BT/aapt2" link -o build/base.apk -I "$JAR" --manifest AndroidManifest.xml --java build/gen \
   --min-sdk-version 25 --target-sdk-version 29 --version-code "${VERSION_CODE:-1}" --version-name "${VERSION_NAME:-0.1}" build/res.zip
-javac -nowarn -source 8 -target 8 -classpath "$JAR" -d build/classes $(find src build/gen -name '*.java') 2>&1 | grep -v "bootstrap class path\|^1 warning\|source value 8\|target value 8\|suppress, use" || true
+javac -nowarn -source 8 -target 8 -classpath "$JAR" -d build/classes $(find src build/gen -name '*.java') > build/javac.log 2>&1 \
+  || { grep -v "bootstrap class path" build/javac.log; echo "BUILD FAILED: compile errors" >&2; exit 1; }
 "$BT/d8" --lib "$JAR" --min-api 25 --output build/dex $(find build/classes -name '*.class')
 (cd build/dex && zip -q ../base.apk classes.dex)
 "$BT/zipalign" -f 4 build/base.apk build/aligned.apk
