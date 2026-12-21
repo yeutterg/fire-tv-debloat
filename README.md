@@ -22,7 +22,7 @@ Other Fire OS 8 TVs should behave similarly, but package names vary by model. Ch
 
 1. Disables 24 Amazon packages: content recognition, ad services, telemetry, unused Amazon apps and promos. See [`packages-disable.txt`](packages-disable.txt).
 2. Halves system animation durations.
-3. Replaces the home screen with [Projectivy Launcher](https://github.com/spocky/miproja1).
+3. Sets up [Projectivy Launcher](https://github.com/spocky/miproja1) as an optional replacement home screen. See "Which home screen" below for the trade-off.
 4. Turns off the TV's data collection settings.
 5. Blocks ad and tracking domains at the router.
 
@@ -85,6 +85,31 @@ Enabled the router's built-in ad blocking for the TV (a UniFi gateway here; the 
 | `unagi-na.amazon.com` | not blocked by the default list |
 
 This does not remove video ads inside streaming apps. Those are stitched into the stream by each service.
+
+## Which home screen
+
+| | Amazon home | Projectivy |
+|---|---|---|
+| Continue Watching row | Yes, one press resumes the title | No (see "Limits found") |
+| Ads | Banner at the top and a Sponsored row remain, even with DNS blocking | None |
+| Layout | Fixed. Continue Watching was the sixth row down | Fully customizable |
+
+Current state of the test TV: Amazon home is the default, with autoplay off (Settings > Preferences > Featured Content > Allow Video Autoplay and Allow Audio Autoplay: Off). Projectivy stays installed.
+
+Switch to Projectivy:
+
+```sh
+adb -s <tv-ip>:5555 shell settings put secure enabled_accessibility_services \
+  com.spocky.projengmenu/com.spocky.projengmenu.services.ProjectivyAccessibilityService
+adb -s <tv-ip>:5555 shell settings put secure accessibility_enabled 1
+```
+
+Switch back to Amazon home:
+
+```sh
+adb -s <tv-ip>:5555 shell settings delete secure enabled_accessibility_services
+adb -s <tv-ip>:5555 shell settings put secure accessibility_enabled 0
+```
 
 ## Projectivy Launcher
 
