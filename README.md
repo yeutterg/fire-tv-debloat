@@ -1,0 +1,117 @@
+# fire-tv-debloat
+
+Notes and scripts for stripping ads, tracking and bloat from a TCL Fire TV over ADB, without root.
+
+Everything here is reversible. Nothing is deleted from the TV: packages are disabled for the current user and can be re-enabled, or a factory reset undoes it all.
+
+## Tested on
+
+| | |
+|---|---|
+| TV | TCL 58" Fire TV, model `58S571F` (`AFTDEC012E`, device `ginza`) |
+| OS | Fire OS 8.1.8.6 (Android 11, 32-bit ARM, MediaTek) |
+| RAM | 1.8 GB |
+
+Other Fire OS 8 TVs should behave similarly, but package names vary by model. Check with `adb shell pm list packages` first.
+
+## What this does
+
+1. Disables 24 Amazon packages: content recognition, ad services, telemetry, unused Amazon apps and promos. See [`packages-disable.txt`](packages-disable.txt).
+2. Halves system animation durations.
+3. Replaces the home screen with [Projectivy Launcher](https://github.com/spocky/miproja1).
+4. Turns off the TV's data collection settings.
+5. Blocks ad and tracking domains at the router.
+
+Kept on purpose: Alexa, Prime Video, the Appstore, AirPlay, casting, Silk, third-party streaming apps, and Fire OS updates.
+
+## Setup
+
+On the Mac:
+
+```sh
+brew install android-platform-tools
+```
+
+On the TV:
+
+1. Settings > Device & Software > About. Highlight the first entry in the list and press Select 7 times.
+2. Go back one level, open Developer Options, turn on ADB Debugging.
+3. Find the TV's IP address under Settings > Network (or About > Network).
+4. Run any script below, then accept the "Allow USB debugging" prompt on the TV. Tick "Always allow from this computer".
+
+## Scripts
+
+```sh
+./debloat.sh <tv-ip>            # disable everything in packages-disable.txt
+./tweaks.sh <tv-ip>             # animations to 0.5x, stop idle background apps
+./restore.sh <tv-ip>            # re-enable everything, animations back to 1.0
+./restore.sh <tv-ip> <package>  # re-enable one package
+```
+
+## Protected packages
+
+Fire OS 8.1.8.6 refuses to disable or uninstall these ("Cannot disable a protected package"):
+
+- `com.amazon.ftvads.deeplinking`
+- `com.amazon.device.metrics`
+- `com.amazon.device.logmanager`
+- `com.amazon.device.crashmanager`
+
+The workaround is DNS blocking, below.
+
+## Privacy settings
+
+These are synced with Amazon, so change them in the TV's own menu instead of writing the settings database directly.
+
+Settings > Preferences > Privacy Settings:
+
+- Device Usage Data: Off
+- Collect App and Over-the-Air Usage Data: Off
+- Interest-based Ads: Off
+
+## DNS ad blocking
+
+Enabled the router's built-in ad blocking for the TV (a UniFi gateway here; the menu location varies by version). Verified from the TV with `adb shell ping -c1 <domain>`; blocked domains resolve to `127.0.0.1`.
+
+| Domain | Result |
+|---|---|
+| `doubleclick.net` | blocked |
+| `*.amazon-adsystem.com` | blocked |
+| `device-metrics-us.amazon.com` | blocked |
+| `unagi-na.amazon.com` | not blocked by the default list |
+
+This does not remove video ads inside streaming apps. Those are stitched into the stream by each service.
+
+## Projectivy Launcher
+
+Fire OS does not allow choosing a default home app, so Projectivy uses an accessibility service to catch the Home button. Amazon's launcher stays installed as the fallback.
+
+```sh
+# Download the APK from https://github.com/spocky/miproja1/releases and verify its checksum.
+adb -s <tv-ip>:5555 install ProjectivyLauncher-<version>.apk
+adb -s <tv-ip>:5555 shell settings put secure enabled_accessibility_services \
+  com.spocky.projengmenu/com.spocky.projengmenu.services.ProjectivyAccessibilityService
+adb -s <tv-ip>:5555 shell settings put secure accessibility_enabled 1
+adb -s <tv-ip>:5555 shell am start -n com.spocky.projengmenu/.ui.home.MainActivity
+```
+
+Then in Projectivy:
+
+- Settings > General > Override current launcher: On
+- Settings > Appearance > Wallpaper > Launcher wallpaper: None (dark background)
+- Edit categories > TV Apps > Sort: Last used
+- During onboarding: allowed "read TV listings", declined notification access and usage reporting
+
+To switch back, turn off the override or run `adb shell pm uninstall com.spocky.projengmenu`.
+
+### Limits found
+
+- **Continue watching row:** Projectivy's Watch Next channel is empty on Fire OS. Fire TV apps report watch progress to Amazon's launcher through Amazon's own API, not the Android TV provider Projectivy reads.
+- **Photo folder wallpaper:** the Folder and Media file wallpaper sources need Projectivy Premium.
+- **Updates:** a Fire OS update can re-enable packages or break the launcher override. Re-run the scripts if so.
+
+## Caveats
+
+- No root and no custom firmware. The bootloader is locked.
+- Disabling Amazon Music may break "Alexa, play music".
+- Ad blocking occasionally breaks playback in ad-supported apps. Add an exception if one stalls.

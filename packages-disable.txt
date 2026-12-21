@@ -1,0 +1,35 @@
+# Packages disabled with `pm disable-user --user 0`.
+# Format: package  # what it is
+# Lines starting with # are ignored by debloat.sh and restore.sh.
+
+# Tracking and ads
+com.amazon.tv.acr                     # automatic content recognition (fingerprints what is on screen)
+com.amazon.kso.blackbird              # sponsored screensaver / special offers
+com.amazon.hybridadidservice          # advertising ID service
+com.amazon.media.recommendations      # recommendations feed
+
+# Telemetry
+com.amazon.device.telemetry.emitter   # telemetry
+com.amazon.wirelessmetrics.service    # wireless metrics
+com.amazon.neo.minerva                # Minerva metrics
+com.amazon.neo.minerva.logcat         # Minerva log collection
+com.amazon.dp.logger                  # device logger
+com.amazon.perfc                      # performance collector
+
+# Amazon apps
+com.amazon.shoptv.client              # Shopping
+com.amazon.minitv.android.app         # miniTV
+com.amazon.gamehub                    # Game Hub
+com.amazon.bueller.music              # Amazon Music (Alexa music playback may depend on it)
+com.amazon.bueller.photos             # Amazon Photos
+com.amazon.tahoe                      # Amazon Kids
+
+# Promos and tutorials
+com.amazon.storm.lightning.tutorial   # tutorial
+com.amazon.tmm.tutorial               # tutorial
+com.amazon.tv.democontent.provider    # store demo content
+com.amazon.sneakpeek                  # sneak peek promos
+com.amazon.tv.earlyaccess             # early access promos
+com.amazon.tv.easyupgrade             # upgrade promos
+com.amazon.tv.releasenotes            # release notes
+com.amazon.tv.website_launcher        # website launcher
