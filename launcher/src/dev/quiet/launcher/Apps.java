@@ -7,6 +7,9 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 
 import java.util.ArrayList;
@@ -46,9 +49,10 @@ final class Apps {
                     a.intent = new Intent(Intent.ACTION_MAIN).addCategory(cat)
                             .setClassName(pkg, ri.activityInfo.name)
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
-                    a.art = ri.activityInfo.loadBanner(pm);
-                    a.banner = a.art != null;
-                    if (a.art == null) a.art = ri.loadIcon(pm);
+                    Drawable full = ri.activityInfo.loadBanner(pm);
+                    a.banner = full != null;
+                    if (full == null) full = ri.loadIcon(pm);
+                    a.art = shrink(c, full, a.banner);
                     cache.put(pkg, a);
                 }
                 out.put(pkg, a);
@@ -60,6 +64,19 @@ final class Apps {
             @Override public int compare(App x, App y) { return x.label.compareToIgnoreCase(y.label); }
         });
         return list;
+    }
+
+    /** App banners can be 1280x720 or larger. Keep a tile-sized copy and let the original go. */
+    private static Drawable shrink(Context c, Drawable d, boolean banner) {
+        try {
+            int w = banner ? 320 : 144, h = banner ? 180 : 144;
+            Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            d.setBounds(0, 0, w, h);
+            d.draw(new Canvas(b));
+            return new BitmapDrawable(c.getResources(), b);
+        } catch (Throwable t) {
+            return d;
+        }
     }
 
     /** Apps opened at least once, most recent first. Uses system usage data when granted, plus our own launches. */

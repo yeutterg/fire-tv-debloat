@@ -15,8 +15,11 @@ That is all. No ads, no recommendations, no network calls except to iCloud for t
 
 - Plain Java against the Android framework. No Gradle, no libraries, no Kotlin runtime.
 - The APK is about 37 KB.
+- App artwork is stored at tile size rather than at each app's full banner size.
+- Measured on this TV: about 87 MB while on screen with a photo, about 44 MB while another app is in front.
 - App artwork is cached once per process, and the rows are rebuilt only when their contents change.
-- One background photo is held in memory, two during a crossfade.
+- One background photo is held in memory, two during a crossfade, none while another app is in front.
+- At most 12 screen-sized photos are stored, about 5 MB.
 - No timers run while another app is in front.
 
 ## Build
@@ -64,7 +67,7 @@ In Photos, open the Shared Album, turn on Public Website, and copy the link. The
 adb -s $TV shell am start -n dev.quiet.launcher/.SettingsActivity --es album "'<album link>'"
 ```
 
-The newest 60 photos are copied to the TV and checked for changes every six hours. The background changes every five minutes. This uses the same unauthenticated endpoints as the album's public web page, which Apple does not document and could change.
+The album is not copied to the TV. Quiet keeps 12 photos at a time, each shrunk to screen size (about 5 MB in total), and every 12 hours swaps four of them for other random photos from the album. The background changes every five minutes, and no photo is held in memory while another app is in front. This uses the same unauthenticated endpoints as the album's public web page, which Apple does not document and could change.
 
 ## Limits
 

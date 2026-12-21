@@ -27,7 +27,7 @@ import java.util.concurrent.Executors;
 /** The home screen: a photo, the time, a settings gear, in-progress titles and recent apps. Nothing else. */
 public class HomeActivity extends Activity {
     static final ExecutorService bg = Executors.newSingleThreadExecutor();
-    private static final long ROTATE_MS = 5 * 60 * 1000, SYNC_MS = 6L * 3600 * 1000;
+    private static final long ROTATE_MS = 5 * 60 * 1000, SYNC_MS = 12L * 3600 * 1000;
     private static final int RECENT = 8;
 
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -149,6 +149,17 @@ public class HomeActivity extends Activity {
         ui.removeCallbacks(rotate);
     }
 
+    /** While another app is in front, hold no photo in memory. */
+    @Override protected void onStop() {
+        super.onStop();
+        for (ImageView v : photo) {
+            v.animate().cancel();
+            v.setAlpha(0f);
+            v.setImageDrawable(null);
+        }
+        showing = null;
+    }
+
     @Override protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
         if (i.getBooleanExtra("home", false)) {
@@ -265,6 +276,8 @@ public class HomeActivity extends Activity {
                 while (o.outWidth / (s * 2) >= w && o.outHeight / (s * 2) >= h) s *= 2;
                 o = new BitmapFactory.Options();
                 o.inSampleSize = s;
+                // Keep the pixels on the GPU only, instead of a second copy in app memory.
+                if (android.os.Build.VERSION.SDK_INT >= 26) o.inPreferredConfig = Bitmap.Config.HARDWARE;
                 final Bitmap bm = BitmapFactory.decodeFile(f.getPath(), o);
                 if (bm == null) return;
                 ui.post(new Runnable() {

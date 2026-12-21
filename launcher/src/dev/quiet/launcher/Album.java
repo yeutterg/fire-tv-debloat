@@ -21,11 +21,13 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Mirrors an iCloud Shared Album (one with "Public Website" on) into local storage.
- * Uses the same unauthenticated web endpoints as the album's public page. No Apple login.
+ * Shows photos from an iCloud Shared Album (one with "Public Website" on) without mirroring it.
+ * The TV keeps at most CACHE photos, each shrunk to screen size (about 0.4 MB), and each sync
+ * swaps SWAP of them for other random photos from the album. Uses the same unauthenticated web
+ * endpoints as the album's public page. No Apple login.
  */
 final class Album {
-    static final int MAX_PHOTOS = 60;
+    static final int CACHE = 12, SWAP = 4, LONG_EDGE = 1920;
     private static final String B62 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
     private static volatile boolean running;
 
@@ -50,7 +52,7 @@ final class Album {
         if (i >= 0) s = s.substring(i + 1);
         i = s.indexOf(';');
         if (i >= 0) s = s.substring(0, i);
-        return s.matches("[0-9A-Za-z]{8,40}") ? s : "";
+        return s.matches("[0-9A-Za-z_-]{8,160}") ? s : "";
     }
 
     private static String host(String t) {
@@ -76,8 +78,9 @@ final class Album {
             JSONArray photos = stream.optJSONArray("photos");
             if (photos == null) throw new Exception("album not found or not public");
 
-            List<String[]> want = new ArrayList<String[]>(); // {guid, checksum}
-            for (int i = photos.length() - 1; i >= 0 && want.size() < MAX_PHOTOS; i--) {
+            // Every still photo in the album: file name -> {guid, checksum of the largest rendition}.
+            java.util.Map<String, String[]> album = new java.util.HashMap<String, String[]>();
+            for (int i = 0; i < photos.length(); i++) {
                 JSONObject p = photos.getJSONObject(i);
                 if ("video".equalsIgnoreCase(p.optString("mediaAssetType"))) continue;
                 JSONObject ds = p.optJSONObject("derivatives");
@@ -86,35 +89,44 @@ final class Album {
                 int bestH = 0;
                 for (Iterator<String> it = ds.keys(); it.hasNext(); ) {
                     JSONObject d = ds.getJSONObject(it.next());
-                    int h = d.optInt("height", 0);
-                    boolean better = best == null || (bestH < 1080 ? h > bestH : (h >= 1080 && h < bestH));
-                    if (better) { best = d.optString("checksum"); bestH = h; }
+                    int h = Math.max(d.optInt("height", 0), d.optInt("width", 0));
+                    if (best == null || h > bestH) { best = d.optString("checksum"); bestH = h; }
                 }
-                if (best != null && !best.isEmpty()) want.add(new String[]{p.getString("photoGuid"), best});
+                if (best != null && !best.isEmpty())
+                    album.put(p.getString("photoGuid").replaceAll("[^0-9A-Za-z-]", "") + ".jpg", new String[]{p.getString("photoGuid"), best});
             }
 
-            Set<String> keep = new HashSet<String>();
-            List<String[]> missing = new ArrayList<String[]>();
-            for (String[] w : want) {
-                String name = w[0].replaceAll("[^0-9A-Za-z-]", "") + ".jpg";
-                keep.add(name);
-                if (!new File(dir(c), name).exists()) missing.add(new String[]{w[0], w[1], name});
-            }
-            if (!missing.isEmpty()) {
+            List<File> have = photos(c);
+            for (File f : new ArrayList<File>(have))
+                if (!album.containsKey(f.getName())) { f.delete(); have.remove(f); changed = true; }
+            List<String> candidates = new ArrayList<String>(album.keySet());
+            for (File f : have) candidates.remove(f.getName());
+            java.util.Collections.shuffle(candidates);
+            int need = have.size() < CACHE ? CACHE - have.size() : SWAP;
+            List<String> pick = candidates.subList(0, Math.min(need, candidates.size()));
+            int added = 0;
+            if (!pick.isEmpty()) {
                 JSONArray guids = new JSONArray();
-                for (String[] m : missing) guids.put(m[0]);
+                for (String name : pick) guids.put(album.get(name)[0]);
                 JSONObject items = post(host, token, "webasseturls", new JSONObject().put("photoGuids", guids).toString())
                         .optJSONObject("items");
-                for (String[] m : missing) {
-                    JSONObject it = items == null ? null : items.optJSONObject(m[1]);
+                for (String name : pick) {
+                    JSONObject it = items == null ? null : items.optJSONObject(album.get(name)[1]);
                     if (it == null) continue;
                     try {
-                        download("https://" + it.getString("url_location") + it.getString("url_path"), new File(dir(c), m[2]));
+                        download("https://" + it.getString("url_location") + it.getString("url_path"), new File(dir(c), name));
+                        added++;
                         changed = true;
                     } catch (Exception ignored) { }
                 }
             }
-            for (File f : photos(c)) if (!keep.contains(f.getName()) && f.delete()) changed = true;
+            // Drop the oldest so the cache never exceeds CACHE photos.
+            List<File> now = photos(c);
+            java.util.Collections.sort(now, new java.util.Comparator<File>() {
+                @Override public int compare(File x, File y) { return Long.compare(x.lastModified(), y.lastModified()); }
+            });
+            for (int i = 0; now.size() - i > CACHE; i++) now.get(i).delete();
+            sp.edit().putInt("albumTotal", album.size()).apply();
             sp.edit().putLong("albumSynced", System.currentTimeMillis()).putString("albumError", "")
                     .putString("albumName", stream.optString("streamName", "")).apply();
         } catch (Exception e) {
@@ -158,7 +170,30 @@ final class Album {
         out.close();
         in.close();
         h.disconnect();
-        if (tmp.length() < 1024 || !tmp.renameTo(dest)) { tmp.delete(); throw new Exception("download failed"); }
+        if (tmp.length() < 1024) { tmp.delete(); throw new Exception("download failed"); }
+        // Re-save at screen size so each photo costs a fraction of the original on disk.
+        android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+        o.inJustDecodeBounds = true;
+        android.graphics.BitmapFactory.decodeFile(tmp.getPath(), o);
+        int edge = Math.max(o.outWidth, o.outHeight), sample = 1;
+        while (edge / (sample * 2) >= LONG_EDGE) sample *= 2;
+        o = new android.graphics.BitmapFactory.Options();
+        o.inSampleSize = sample;
+        android.graphics.Bitmap bm = android.graphics.BitmapFactory.decodeFile(tmp.getPath(), o);
+        tmp.delete();
+        if (bm == null) throw new Exception("not an image");
+        edge = Math.max(bm.getWidth(), bm.getHeight());
+        if (edge > LONG_EDGE) {
+            android.graphics.Bitmap small = android.graphics.Bitmap.createScaledBitmap(bm,
+                    bm.getWidth() * LONG_EDGE / edge, bm.getHeight() * LONG_EDGE / edge, true);
+            bm.recycle();
+            bm = small;
+        }
+        FileOutputStream fo = new FileOutputStream(tmp);
+        bm.compress(android.graphics.Bitmap.CompressFormat.JPEG, 86, fo);
+        fo.close();
+        bm.recycle();
+        if (!tmp.renameTo(dest)) { tmp.delete(); throw new Exception("save failed"); }
     }
 
     private static byte[] read(InputStream in) throws Exception {
