@@ -103,12 +103,12 @@ Then in Projectivy:
 
 - Settings > General > Override current launcher: On
 - Settings > Appearance > Wallpaper > Launcher wallpaper: None (dark background)
-- Edit categories > TV Apps: Grid on, Show title off, Size M, Sort: Last used
+- Edit categories > TV Apps: Grid off (single sliding row), Show title off, Size M, Sort: Last used
 - Edit categories > TV Apps > Manage apps: Amazon Luna off
 - Edit categories > every other category (Mobile Apps, Settings, Display, Applications, System, About): Visible off
 - During onboarding: allowed "read TV listings", declined notification access and usage reporting
 
-The result is a plain black screen with one grid of app tiles, five per row.
+The result is a plain black screen with one row of app tiles, most recently opened first. Scroll sideways for the rest.
 
 To switch back, turn off the override or run `adb shell pm uninstall com.spocky.projengmenu`.
 
@@ -116,7 +116,11 @@ Do not `am force-stop com.spocky.projengmenu`. Android switches off a force-stop
 
 ### Limits found
 
-- **Continue watching row:** Projectivy's Watch Next channel is on, but Prime Video does not feed it. Tested by resuming an in-progress episode for about five minutes and returning Home: no Watch Next row appeared. The other streaming apps hold `WRITE_EPG_DATA` and are untested. `adb shell content query` cannot answer this, because the shell user only sees its own rows.
+- **Continue watching row:** Projectivy's Watch Next channel is on, but Prime Video does not feed it. Tested by resuming an in-progress episode for about five minutes and returning Home: no Watch Next row appeared. `adb shell content query` cannot answer this, because the shell user only sees its own rows.
+  - Why: Fire TV builds of the streaming apps report watch progress through Amazon's Fire TV Integration SDK instead. On this TV, Hulu, Disney+ and Tubi link `com.amazon.tv.developer.sdk.personalization`; Peacock and Paramount+ link `com.amazon.tv.developer.sdk.content`. That data feeds the Continue Watching row on Amazon's own home screen.
+  - Amazon's copy of the TV provider (`content://amazon.media.tv`) needs `com.amazon.providers.tv.permission.READ_EPG_DATA`, which is `signature|privileged|amazon`, so a sideloaded launcher cannot hold it.
+  - Logs do not help: Prime Video logs playback event names (`START_PLAYBACK`, `RESUME_PLAYBACK`) but no title or content ID.
+  - Apps that also write Android's standard Watch Next list would still show up; each has to be tested by playing something. Others have seen the same split on Fire OS, see [couch-tv issue 183](https://github.com/Seagey/couch-tv/issues/183).
 - **Soundbar volume lag:** with a soundbar on HDMI eARC, volume presses are relayed TV to soundbar over HDMI-CEC. Fire OS will not let the remote control an ARC-connected soundbar by infrared instead: Equipment Control > Add Equipment > Soundbar answers "Setup is not required" and only offers manual setup for optical connections.
 - **Photo folder wallpaper:** the Folder and Media file wallpaper sources need Projectivy Premium.
 - **Updates:** a Fire OS update can re-enable packages or break the launcher override. Re-run the scripts if so.
