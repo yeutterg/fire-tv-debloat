@@ -1,0 +1,297 @@
+package dev.quiet.launcher;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextClock;
+
+import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/** The home screen: a photo, the time, a settings gear, in-progress titles and recent apps. Nothing else. */
+public class HomeActivity extends Activity {
+    static final ExecutorService bg = Executors.newSingleThreadExecutor();
+    private static final long ROTATE_MS = 5 * 60 * 1000, SYNC_MS = 6L * 3600 * 1000;
+    private static final int RECENT = 8;
+
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private final ImageView[] photo = new ImageView[2];
+    private final Random rnd = new Random();
+    private int front, w, h;
+    private LinearLayout showsRow, appsRow;
+    private HorizontalScrollView showsScroll, appsScroll;
+    private List<File> photos = new ArrayList<File>();
+    private File showing;
+    private String sig = "";
+    private boolean visible;
+
+    private final Runnable rotate = new Runnable() {
+        @Override public void run() {
+            nextPhoto();
+            ui.postDelayed(this, ROTATE_MS);
+        }
+    };
+
+    @Override protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        getWindow().setBackgroundDrawable(new ColorDrawable(0xFF000000));
+        w = getResources().getDisplayMetrics().widthPixels;
+        h = getResources().getDisplayMetrics().heightPixels;
+        FrameLayout root = new FrameLayout(this);
+        root.setClipChildren(false);
+
+        for (int i = 0; i < 2; i++) {
+            photo[i] = new ImageView(this);
+            photo[i].setScaleType(ImageView.ScaleType.CENTER_CROP);
+            photo[i].setAlpha(0f);
+            root.addView(photo[i], new FrameLayout.LayoutParams(-1, -1));
+        }
+        View scrim = new View(this);
+        scrim.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0x73000000, 0x00000000, 0xD9000000}));
+        root.addView(scrim, new FrameLayout.LayoutParams(-1, -1));
+
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        TextClock clock = new TextClock(this);
+        clock.setFormat12Hour("h:mm");
+        clock.setFormat24Hour("H:mm");
+        clock.setTextSize(22);
+        clock.setTextColor(0xFFFFFFFF);
+        clock.setShadowLayer(8f, 0f, 1f, 0x99000000);
+        final ImageView gear = new ImageView(this);
+        gear.setImageDrawable(new Ui.Glyph(true));
+        gear.setFocusable(true);
+        gear.setAlpha(0.7f);
+        int pad = Ui.dp(this, 7);
+        gear.setPadding(pad, pad, pad, pad);
+        final GradientDrawable ring = new GradientDrawable();
+        ring.setShape(GradientDrawable.OVAL);
+        ring.setColor(0x00FFFFFF);
+        gear.setBackground(ring);
+        gear.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override public void onFocusChange(View v, boolean f) {
+                ring.setColor(f ? 0x55FFFFFF : 0x00FFFFFF);
+                gear.setAlpha(f ? 1f : 0.7f);
+            }
+        });
+        gear.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { startActivity(new Intent(HomeActivity.this, SettingsActivity.class)); }
+        });
+        LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(Ui.dp(this, 34), Ui.dp(this, 34));
+        gl.rightMargin = Ui.dp(this, 12);
+        top.addView(gear, gl);
+        top.addView(clock);
+        FrameLayout.LayoutParams tl = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
+        tl.setMargins(0, h / 22, w / 24, 0);
+        root.addView(top, tl);
+
+        LinearLayout rows = new LinearLayout(this);
+        rows.setOrientation(LinearLayout.VERTICAL);
+        rows.setClipChildren(false);
+        rows.setClipToPadding(false);
+        showsRow = new LinearLayout(this);
+        appsRow = new LinearLayout(this);
+        showsScroll = scroller(showsRow);
+        appsScroll = scroller(appsRow);
+        showsScroll.setVisibility(View.GONE);
+        rows.addView(showsScroll);
+        rows.addView(appsScroll);
+        FrameLayout.LayoutParams rl = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
+        rl.bottomMargin = h / 40;
+        root.addView(rows, rl);
+        setContentView(root);
+    }
+
+    private HorizontalScrollView scroller(LinearLayout row) {
+        HorizontalScrollView s = new HorizontalScrollView(this);
+        s.setHorizontalScrollBarEnabled(false);
+        s.setFocusable(false);
+        s.setClipChildren(false);
+        s.setClipToPadding(false);
+        s.setPadding(w / 28, Ui.dp(this, 16), w / 28, Ui.dp(this, 4));
+        row.setClipChildren(false);
+        row.setClipToPadding(false);
+        s.addView(row, new FrameLayout.LayoutParams(-2, -2));
+        return s;
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        visible = true;
+        refresh();
+        photos = Album.photos(this);
+        ui.removeCallbacks(rotate);
+        ui.post(rotate);
+        long last = getSharedPreferences(Ui.PREFS, 0).getLong("albumSynced", 0);
+        if (System.currentTimeMillis() - last > SYNC_MS) syncAlbum();
+    }
+
+    @Override protected void onPause() {
+        super.onPause();
+        visible = false;
+        ui.removeCallbacks(rotate);
+    }
+
+    @Override protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        if (i.getBooleanExtra("home", false)) {
+            sig = "";
+            showsScroll.scrollTo(0, 0);
+            appsScroll.scrollTo(0, 0);
+        }
+    }
+
+    @Override public void onBackPressed() { }
+
+    void syncAlbum() {
+        bg.execute(new Runnable() {
+            @Override public void run() {
+                final boolean changed = Album.sync(HomeActivity.this);
+                ui.post(new Runnable() {
+                    @Override public void run() {
+                        boolean first = photos.isEmpty();
+                        photos = Album.photos(HomeActivity.this);
+                        if (visible && (first || changed)) nextPhoto();
+                    }
+                });
+            }
+        });
+    }
+
+    /** Loads app and show lists off the UI thread, then rebuilds the rows only if something changed. */
+    private void refresh() {
+        bg.execute(new Runnable() {
+            @Override public void run() {
+                final List<Shows.Show> shows = Shows.load(HomeActivity.this);
+                final List<Apps.App> apps = Apps.recent(HomeActivity.this, RECENT);
+                if (apps.size() < 6)
+                    for (Apps.App a : Apps.all(HomeActivity.this))
+                        if (apps.size() < 6 && a.banner && !apps.contains(a) && !a.pkg.startsWith("com.amazon.")) apps.add(a);
+                StringBuilder sb = new StringBuilder();
+                for (Shows.Show s : shows) sb.append(s.pkg).append(s.title).append(s.progress).append(';');
+                for (Apps.App a : apps) sb.append(a.pkg).append(';');
+                final String now = sb.toString();
+                ui.post(new Runnable() {
+                    @Override public void run() {
+                        if (now.equals(sig)) return;
+                        sig = now;
+                        build(shows, apps);
+                    }
+                });
+            }
+        });
+    }
+
+    private void build(List<Shows.Show> shows, List<Apps.App> apps) {
+        showsRow.removeAllViews();
+        appsRow.removeAllViews();
+        int sw = w * 19 / 100, aw = w * 125 / 1000;
+        for (final Shows.Show s : shows) {
+            final Ui.Card c = new Ui.Card(this, sw, sw * 9 / 16, s.title, s.progress);
+            Apps.App app = Apps.find(this, s.pkg);
+            if (app != null) c.image.setImageDrawable(app.art);
+            c.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { Shows.open(HomeActivity.this, s); }
+            });
+            showsRow.addView(c);
+            if (s.art != null) bg.execute(new Runnable() {
+                @Override public void run() {
+                    final Bitmap bm = Shows.art(HomeActivity.this, s, w * 19 / 100);
+                    if (bm != null) ui.post(new Runnable() {
+                        @Override public void run() { c.image.setImageBitmap(bm); }
+                    });
+                }
+            });
+        }
+        showsScroll.setVisibility(shows.isEmpty() ? View.GONE : View.VISIBLE);
+        for (final Apps.App a : apps) {
+            Ui.Card c = new Ui.Card(this, aw, aw * 9 / 16, a.label, -1);
+            c.image.setImageDrawable(a.art);
+            if (!a.banner) {
+                c.image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                int p = aw / 8;
+                c.image.setPadding(p, p / 2, p, p / 2);
+            }
+            c.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { Apps.launch(HomeActivity.this, a); }
+            });
+            appsRow.addView(c);
+        }
+        Ui.Card all = new Ui.Card(this, aw, aw * 9 / 16, "All Apps", -1);
+        all.image.setImageDrawable(new Ui.Glyph(false));
+        all.image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        all.image.setPadding(aw / 3, aw / 8, aw / 3, aw / 8);
+        all.art.setBackgroundColor(0x40FFFFFF);
+        all.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { startActivity(new Intent(HomeActivity.this, AllAppsActivity.class)); }
+        });
+        appsRow.addView(all);
+        View first = shows.isEmpty() ? appsRow.getChildAt(0) : showsRow.getChildAt(0);
+        if (first != null) first.requestFocus();
+    }
+
+    private void nextPhoto() {
+        if (photos.isEmpty()) {
+            photo[0].setAlpha(0f);
+            photo[1].setAlpha(0f);
+            return;
+        }
+        File pick = photos.get(rnd.nextInt(photos.size()));
+        if (pick.equals(showing) && photos.size() > 1) pick = photos.get((photos.indexOf(pick) + 1) % photos.size());
+        final File f = pick;
+        bg.execute(new Runnable() {
+            @Override public void run() {
+                BitmapFactory.Options o = new BitmapFactory.Options();
+                o.inJustDecodeBounds = true;
+                BitmapFactory.decodeFile(f.getPath(), o);
+                int s = 1;
+                while (o.outWidth / (s * 2) >= w && o.outHeight / (s * 2) >= h) s *= 2;
+                o = new BitmapFactory.Options();
+                o.inSampleSize = s;
+                final Bitmap bm = BitmapFactory.decodeFile(f.getPath(), o);
+                if (bm == null) return;
+                ui.post(new Runnable() {
+                    @Override public void run() {
+                        final ImageView in = photo[1 - front], out = photo[front];
+                        front = 1 - front;
+                        showing = f;
+                        in.setImageBitmap(bm);
+                        in.setAlpha(0f);
+                        restack();
+                        in.animate().alpha(1f).setDuration(700).withEndAction(new Runnable() {
+                            @Override public void run() {
+                                out.setAlpha(0f);
+                                out.setImageDrawable(null);
+                            }
+                        }).start();
+                    }
+                });
+            }
+        });
+    }
+
+    /** Puts the incoming photo just above the outgoing one, below the scrim and rows. */
+    private void restack() {
+        FrameLayout root = (FrameLayout) photo[0].getParent();
+        View in = photo[front];
+        root.removeView(in);
+        root.addView(in, 1, new FrameLayout.LayoutParams(-1, -1));
+    }
+}

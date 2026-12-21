@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app">Quiet</string>
+    <string name="a11y_desc">Lets the Home button open Quiet. It only listens for the Home key and for the stock home screen appearing; it reads no screen content.</string>
+</resources>

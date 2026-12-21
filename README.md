@@ -113,6 +113,10 @@ adb -s <tv-ip>:5555 shell settings delete secure enabled_accessibility_services
 adb -s <tv-ip>:5555 shell settings put secure accessibility_enabled 0
 ```
 
+## Quiet, a custom launcher
+
+[`launcher/`](launcher/) holds a minimal open-source home screen built for this TV: a photo background from an iCloud Shared Album, the time, a settings gear, in-progress titles and recent apps. It is built and has had one short run on the TV, but is not yet the daily home screen. See its README.
+
 ## Projectivy Launcher
 
 Fire OS does not allow choosing a default home app, so Projectivy uses an accessibility service to catch the Home button. Amazon's launcher stays installed as the fallback.

@@ -1,0 +1,84 @@
+# Quiet
+
+A minimal home screen for Fire TV, written for the TV in this repo (TCL 58S571F, Fire OS 8.1.8.6, 1.8 GB RAM).
+
+What is on screen:
+
+- A photo from an iCloud Shared Album as the background (black if no album is set).
+- The time and a settings gear, top right.
+- A row of in-progress titles. Hidden when there are none.
+- A row of the eight most recently opened apps, ending in an All Apps tile.
+
+That is all. No ads, no recommendations, no network calls except to iCloud for the album.
+
+## Why it is light
+
+- Plain Java against the Android framework. No Gradle, no libraries, no Kotlin runtime.
+- The APK is about 37 KB.
+- App artwork is cached once per process, and the rows are rebuilt only when their contents change.
+- One background photo is held in memory, two during a crossfade.
+- No timers run while another app is in front.
+
+## Build
+
+Needs only the Android SDK command-line build tools and a JDK:
+
+```sh
+ANDROID_SDK=/path/to/android-sdk ./build.sh
+```
+
+This writes `build/quiet.apk`, signed with a key it creates on first run at `~/.config/quiet-launcher/release.keystore`. Keep that file: updates must be signed with the same key.
+
+## Install
+
+```sh
+TV=<tv-ip>:5555
+P=dev.quiet.launcher
+adb -s $TV install -r build/quiet.apk
+
+# Recent apps: let it read when each app was last used (covers apps opened by voice).
+adb -s $TV shell appops set $P GET_USAGE_STATS allow
+
+# In-progress titles: Android's Watch Next list, plus what apps report as now playing.
+adb -s $TV shell pm grant $P android.permission.READ_TV_LISTINGS
+adb -s $TV shell pm grant $P com.android.providers.tv.permission.READ_EPG_DATA
+adb -s $TV shell cmd notification allow_listener $P/$P.MediaWatchService
+
+# Make the Home button open it.
+adb -s $TV shell settings put secure enabled_accessibility_services $P/$P.HomeKeyService
+adb -s $TV shell settings put secure accessibility_enabled 1
+```
+
+To go back to the stock home screen:
+
+```sh
+adb -s $TV shell settings delete secure enabled_accessibility_services
+adb -s $TV shell settings put secure accessibility_enabled 0
+```
+
+## Background album
+
+In Photos, open the Shared Album, turn on Public Website, and copy the link. Then either open the gear > Background album on the TV and enter the part after the `#`, or send it over ADB:
+
+```sh
+adb -s $TV shell am start -n dev.quiet.launcher/.SettingsActivity --es album "'<album link>'"
+```
+
+The newest 60 photos are copied to the TV and checked for changes every six hours. The background changes every five minutes. This uses the same unauthenticated endpoints as the album's public web page, which Apple does not document and could change.
+
+## Limits
+
+- **In-progress titles depend on each app.** A title appears only if the app publishes to Android's Watch Next list or reports a real title while playing. Prime Video on Fire OS does neither (it reports only "PrimeVideo"), so its shows cannot appear.
+- **Selecting a title opens the app**, and jumps straight to the episode only for Watch Next entries that carry a link.
+- **The Home button override is an accessibility service**, as with other Fire TV launchers. It handles only the Home key and the stock home screen appearing, and reads no screen content. A Fire OS update could stop it working.
+- Holding Home no longer opens Amazon's quick panel while the override is on.
+
+## Permissions
+
+| Permission | Used for |
+|---|---|
+| Internet | Fetching the album from iCloud |
+| Usage access | Sorting apps by last opened |
+| TV listings | Reading the Watch Next list |
+| Notification listener | Android's gate for reading what is playing. Notifications themselves are never read |
+| Accessibility service | The Home button |
