@@ -86,6 +86,18 @@ Enabled the router's built-in ad blocking for the TV (a UniFi gateway here; the 
 
 This does not remove video ads inside streaming apps. Those are stitched into the stream by each service.
 
+## Autoplay previews inside apps
+
+Each app has its own switch, changed in the app with the remote (no ADB shortcut). As found in December 2026:
+
+| App | Where | Result |
+|---|---|---|
+| Prime Video | Settings > Autoplay > Video | Off |
+| Hulu | Settings > Settings > Autoplay Previews | Off |
+| YouTube | Settings > Previews | Off |
+| Paramount+ | Settings > Video > Preview Audio | Off. There is no switch for the preview video itself |
+| Peacock | None in the TV app; it points to peacocktv.com | Unchanged |
+
 ## Which home screen
 
 | | Amazon home | Projectivy |
