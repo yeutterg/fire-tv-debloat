@@ -99,14 +99,19 @@ Then in Projectivy:
 
 - Settings > General > Override current launcher: On
 - Settings > Appearance > Wallpaper > Launcher wallpaper: None (dark background)
-- Edit categories > TV Apps > Sort: Last used
+- Edit categories > TV Apps: Grid on, Show title off, Size M, Sort: Last used
+- Edit categories > every other category (Mobile Apps, Settings, Display, Applications, System, About): Visible off
 - During onboarding: allowed "read TV listings", declined notification access and usage reporting
+
+The result is a plain black screen with one grid of app tiles, five per row.
 
 To switch back, turn off the override or run `adb shell pm uninstall com.spocky.projengmenu`.
 
+Do not `am force-stop com.spocky.projengmenu`. Android switches off a force-stopped app's accessibility service, so the Home button falls back to Amazon's launcher until the two `settings put secure` commands above are run again.
+
 ### Limits found
 
-- **Continue watching row:** Projectivy's Watch Next channel is empty on Fire OS. Fire TV apps report watch progress to Amazon's launcher through Amazon's own API, not the Android TV provider Projectivy reads.
+- **Continue watching row:** Projectivy's Watch Next channel is on but shows nothing so far. Most of the streaming apps hold `WRITE_EPG_DATA`, so they are able to publish in-progress titles; whether they do on Fire OS is not yet tested. `adb shell content query` cannot answer this, because the shell user only sees its own rows.
 - **Photo folder wallpaper:** the Folder and Media file wallpaper sources need Projectivy Premium.
 - **Updates:** a Fire OS update can re-enable packages or break the launcher override. Re-run the scripts if so.
 
