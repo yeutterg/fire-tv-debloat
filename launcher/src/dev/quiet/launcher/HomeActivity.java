@@ -175,15 +175,14 @@ public class HomeActivity extends Activity {
         return v;
     }
 
-    /** Screen brightness as a percentage; 100 means no dimming. */
+    /** The TV backlight, 0-100, as last set from here. The TV offers no way to read it back. */
     private int brightness() {
-        return getSharedPreferences(Ui.PREFS, 0).getInt("dim", 100);
+        return getSharedPreferences(Ui.PREFS, 0).getInt("light", 60);
     }
 
     private void setBrightness(int pct) {
-        pct = Math.max(10, Math.min(100, pct));
-        getSharedPreferences(Ui.PREFS, 0).edit().putInt("dim", pct).apply();
-        HomeKeyService.dim(pct);
+        pct = Math.max(0, Math.min(100, pct));
+        Backlight.set(this, pct);
         showLevel(pct);
     }
 
@@ -193,7 +192,7 @@ public class HomeActivity extends Activity {
         level.setLayoutParams(lp);
     }
 
-    /** Enters or leaves brightness mode, where Up and Down change the level. */
+    /** Enters or leaves backlight mode, where Up and Down change the level. */
     private void adjust(boolean on) {
         if (on == adjusting) return;
         adjusting = on;
@@ -228,6 +227,7 @@ public class HomeActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         visible = true;
+        Backlight.auto(this);
         refresh();
         photos = Album.photos(this);
         ui.removeCallbacks(rotate);

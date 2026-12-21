@@ -21,13 +21,13 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Shows photos from an iCloud Shared Album (one with "Public Website" on) without mirroring it.
- * The TV keeps at most CACHE photos, each shrunk to screen size (about 0.4 MB), and each sync
- * replaces them with another random set from the album. Uses the same unauthenticated web
- * endpoints as the album's public page. No Apple login.
+ * Shows photos from up to MAX_ALBUMS iCloud Shared Albums (ones with "Public Website" on) without
+ * mirroring them. The TV keeps at most CACHE photos, each shrunk to screen size (about 0.4 MB),
+ * and each sync replaces them with another random set drawn from all the albums together. Uses
+ * the same unauthenticated web endpoints as an album's public page. No Apple login.
  */
 final class Album {
-    static final int CACHE = 15, SWAP = 15, W = 1920, H = 1080;
+    static final int CACHE = 15, SWAP = 15, MAX_ALBUMS = 5, W = 1920, H = 1080;
     private static final String B62 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
     private static volatile boolean running;
 
@@ -35,6 +35,19 @@ final class Album {
         File d = new File(c.getFilesDir(), "album");
         d.mkdirs();
         return d;
+    }
+
+    /** The saved albums, as link tokens. */
+    static List<String> tokens(SharedPreferences sp) {
+        String all = sp.getString("albums", null);
+        if (all == null) all = sp.getString("album", "");   // saved before several albums were allowed
+        List<String> out = new ArrayList<String>();
+        for (String t : all.split("\n")) if (!t.isEmpty() && !out.contains(t) && out.size() < MAX_ALBUMS) out.add(t);
+        return out;
+    }
+
+    static void save(SharedPreferences sp, List<String> tokens) {
+        sp.edit().putString("albums", android.text.TextUtils.join("\n", tokens)).remove("album").putLong("albumSynced", 0).apply();
     }
 
     static List<File> photos(Context c) {
@@ -63,67 +76,91 @@ final class Album {
     /** Runs on the caller's (background) thread. Returns true if the set of local photos changed. */
     static boolean sync(Context c) {
         SharedPreferences sp = c.getSharedPreferences(Ui.PREFS, 0);
-        String token = sp.getString("album", "");
-        if (token.isEmpty() || running) return false;
+        List<String> tokens = tokens(sp);
+        if (tokens.isEmpty() || running) return false;
         running = true;
         boolean changed = false;
         try {
-            String host = host(token);
-            JSONObject stream = post(host, token, "webstream", "{\"streamCtag\":null}");
-            String moved = stream.optString("X-Apple-MMe-Host", "");
-            if (!moved.isEmpty()) {
-                host = moved;
-                stream = post(host, token, "webstream", "{\"streamCtag\":null}");
-            }
-            JSONArray photos = stream.optJSONArray("photos");
-            if (photos == null) throw new Exception("album not found or not public");
-
-            // Every landscape still photo in the album: file name -> {guid, checksum of the largest rendition}.
-            java.util.Map<String, String[]> album = new java.util.HashMap<String, String[]>();
-            for (int i = 0; i < photos.length(); i++) {
-                JSONObject p = photos.getJSONObject(i);
-                if ("video".equalsIgnoreCase(p.optString("mediaAssetType"))) continue;
-                JSONObject ds = p.optJSONObject("derivatives");
-                if (ds == null) continue;
-                String best = null;
-                int bestH = 0;
-                boolean wide = false;
-                for (Iterator<String> it = ds.keys(); it.hasNext(); ) {
-                    JSONObject d = ds.getJSONObject(it.next());
-                    int h = Math.max(d.optInt("height", 0), d.optInt("width", 0));
-                    if (best == null || h > bestH) {
-                        best = d.optString("checksum");
-                        bestH = h;
-                        wide = d.optInt("width", 0) > d.optInt("height", 0);
+            // Every landscape still photo in every album: file name -> {token, host, guid, checksum of the largest rendition}.
+            java.util.Map<String, String[]> pool = new java.util.HashMap<String, String[]>();
+            boolean complete = true;
+            SharedPreferences.Editor ed = sp.edit();
+            for (String token : tokens) {
+                try {
+                    String host = host(token);
+                    JSONObject stream = post(host, token, "webstream", "{\"streamCtag\":null}");
+                    String moved = stream.optString("X-Apple-MMe-Host", "");
+                    if (!moved.isEmpty()) {
+                        host = moved;
+                        stream = post(host, token, "webstream", "{\"streamCtag\":null}");
                     }
+                    JSONArray photos = stream.optJSONArray("photos");
+                    if (photos == null) throw new Exception("album not found or not public");
+                    int count = 0;
+                    for (int i = 0; i < photos.length(); i++) {
+                        JSONObject p = photos.getJSONObject(i);
+                        if ("video".equalsIgnoreCase(p.optString("mediaAssetType"))) continue;
+                        JSONObject ds = p.optJSONObject("derivatives");
+                        if (ds == null) continue;
+                        String best = null;
+                        int bestH = 0;
+                        boolean wide = false;
+                        for (Iterator<String> it = ds.keys(); it.hasNext(); ) {
+                            JSONObject d = ds.getJSONObject(it.next());
+                            int h = Math.max(d.optInt("height", 0), d.optInt("width", 0));
+                            if (best == null || h > bestH) {
+                                best = d.optString("checksum");
+                                bestH = h;
+                                wide = d.optInt("width", 0) > d.optInt("height", 0);
+                            }
+                        }
+                        // Landscape only: portraits lose too much when cropped to a TV screen.
+                        if (!wide || best == null || best.isEmpty()) continue;
+                        String guid = p.getString("photoGuid");
+                        pool.put(guid.replaceAll("[^0-9A-Za-z-]", "") + ".jpg", new String[]{token, host, guid, best});
+                        count++;
+                    }
+                    ed.putString("name." + token, stream.optString("streamName", "")).putInt("count." + token, count)
+                            .putString("error." + token, "");
+                } catch (Exception e) {
+                    complete = false;
+                    ed.putString("error." + token, String.valueOf(e.getMessage()));
                 }
-                // Landscape only: portraits lose too much when cropped to a TV screen.
-                if (wide && best != null && !best.isEmpty())
-                    album.put(p.getString("photoGuid").replaceAll("[^0-9A-Za-z-]", "") + ".jpg", new String[]{p.getString("photoGuid"), best});
             }
+            ed.apply();
 
             List<File> have = photos(c);
-            for (File f : new ArrayList<File>(have))
-                if (!album.containsKey(f.getName())) { f.delete(); have.remove(f); changed = true; }
-            List<String> candidates = new ArrayList<String>(album.keySet());
+            // Photos that left the albums go, but only when every album answered: a failed album keeps its photos.
+            if (complete) for (File f : new ArrayList<File>(have))
+                if (!pool.containsKey(f.getName())) { f.delete(); have.remove(f); changed = true; }
+            List<String> candidates = new ArrayList<String>(pool.keySet());
             for (File f : have) candidates.remove(f.getName());
             java.util.Collections.shuffle(candidates);
             int need = have.size() < CACHE ? CACHE - have.size() : SWAP;
             List<String> pick = candidates.subList(0, Math.min(need, candidates.size()));
-            int added = 0;
-            if (!pick.isEmpty()) {
-                JSONArray guids = new JSONArray();
-                for (String name : pick) guids.put(album.get(name)[0]);
-                JSONObject items = post(host, token, "webasseturls", new JSONObject().put("photoGuids", guids).toString())
-                        .optJSONObject("items");
-                for (String name : pick) {
-                    JSONObject it = items == null ? null : items.optJSONObject(album.get(name)[1]);
-                    if (it == null) continue;
-                    try {
-                        download("https://" + it.getString("url_location") + it.getString("url_path"), new File(dir(c), name));
-                        added++;
-                        changed = true;
-                    } catch (Exception ignored) { }
+            // Download addresses are asked for one album at a time.
+            java.util.Map<String, List<String>> byAlbum = new java.util.LinkedHashMap<String, List<String>>();
+            for (String name : pick) {
+                String token = pool.get(name)[0];
+                if (!byAlbum.containsKey(token)) byAlbum.put(token, new ArrayList<String>());
+                byAlbum.get(token).add(name);
+            }
+            for (java.util.Map.Entry<String, List<String>> e : byAlbum.entrySet()) {
+                try {
+                    JSONArray guids = new JSONArray();
+                    for (String name : e.getValue()) guids.put(pool.get(name)[2]);
+                    JSONObject items = post(pool.get(e.getValue().get(0))[1], e.getKey(), "webasseturls",
+                            new JSONObject().put("photoGuids", guids).toString()).optJSONObject("items");
+                    for (String name : e.getValue()) {
+                        JSONObject it = items == null ? null : items.optJSONObject(pool.get(name)[3]);
+                        if (it == null) continue;
+                        try {
+                            download("https://" + it.getString("url_location") + it.getString("url_path"), new File(dir(c), name));
+                            changed = true;
+                        } catch (Exception ignored) { }
+                    }
+                } catch (Exception ex) {
+                    sp.edit().putString("error." + e.getKey(), String.valueOf(ex.getMessage())).apply();
                 }
             }
             // Drop the oldest so the cache never exceeds CACHE photos.
@@ -132,12 +169,8 @@ final class Album {
                 @Override public int compare(File x, File y) { return Long.compare(x.lastModified(), y.lastModified()); }
             });
             for (int i = 0; now.size() - i > CACHE; i++) now.get(i).delete();
-            sp.edit().putInt("albumTotal", album.size()).apply();
-            sp.edit().putLong("albumSynced", System.currentTimeMillis()).putString("albumError", "")
-                    .putString("albumName", stream.optString("streamName", "")).apply();
-        } catch (Exception e) {
-            sp.edit().putString("albumError", String.valueOf(e.getMessage())).putLong("albumSynced", System.currentTimeMillis()).apply();
         } finally {
+            sp.edit().putLong("albumSynced", System.currentTimeMillis()).apply();
             running = false;
         }
         return changed;

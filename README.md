@@ -127,7 +127,7 @@ adb -s <tv-ip>:5555 shell settings put secure accessibility_enabled 0
 
 ## Quiet, a custom launcher
 
-[`launcher/`](launcher/) holds a minimal open-source home screen built for this TV: a photo background from an iCloud Shared Album, the time, a settings gear, in-progress titles and recent apps. It is the current home screen on the test TV. See its README.
+[`launcher/`](launcher/) holds a minimal open-source home screen built for this TV: a photo background from up to five iCloud Shared Albums, the time, a settings gear, a backlight button that also follows the time of day, in-progress titles and recent apps. It is the current home screen on the test TV. See its README.
 
 ## Projectivy Launcher
 
