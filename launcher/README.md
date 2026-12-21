@@ -5,7 +5,7 @@ A minimal home screen for Fire TV, written for the TV in this repo (TCL 58S571F,
 What is on screen:
 
 - A photo from an iCloud Shared Album as the background (black if no album is set).
-- The time, a settings gear and a brightness button, top right. Select the sun, then Up and Down change the screen brightness in 10% steps; Back or Select closes it.
+- The time, a settings gear and a brightness button, top right. Select the sun, then Up and Down dim the screen in 10% steps; Back or Select closes it. The dimming applies in every app and survives a restart. It is a see-through black layer drawn by the accessibility service, not the backlight: on this TV the backlight is only reachable through MediaTek's picture service, which needs a system-only permission.
 - A row of in-progress titles. Hidden when there are none.
 - A row of the eight most recently opened apps, ending in an All Apps tile.
 
@@ -41,7 +41,6 @@ adb -s $TV install -r build/quiet.apk
 
 # Recent apps: let it read when each app was last used (covers apps opened by voice).
 adb -s $TV shell appops set $P GET_USAGE_STATS allow
-adb -s $TV shell appops set $P WRITE_SETTINGS allow
 
 # In-progress titles: Android's Watch Next list, plus what apps report as now playing.
 adb -s $TV shell pm grant $P android.permission.READ_TV_LISTINGS
@@ -83,7 +82,6 @@ The album is not copied to the TV, and only landscape photos are used (portraits
 |---|---|
 | Internet | Fetching the album from iCloud |
 | Usage access | Sorting apps by last opened |
-| Modify system settings | The brightness button (Android's `screen_brightness` setting) |
 | TV listings | Reading the Watch Next list |
 | Notification listener | Android's gate for reading what is playing. Notifications themselves are never read |
-| Accessibility service | The Home button |
+| Accessibility service | The Home button, and the dimming layer |

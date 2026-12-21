@@ -9,7 +9,6 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.provider.Settings;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
@@ -176,22 +175,15 @@ public class HomeActivity extends Activity {
         return v;
     }
 
-    /** Screen brightness as a percentage, from the system setting the TV's panel follows. */
+    /** Screen brightness as a percentage; 100 means no dimming. */
     private int brightness() {
-        int raw = Settings.System.getInt(getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, 255);
-        return Math.round(raw * 10f / 255f) * 10;
+        return getSharedPreferences(Ui.PREFS, 0).getInt("dim", 100);
     }
 
     private void setBrightness(int pct) {
         pct = Math.max(10, Math.min(100, pct));
-        try {
-            Settings.System.putInt(getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, Math.round(pct * 255f / 100f));
-        } catch (RuntimeException e) {
-            // Not allowed to change the system setting: dim this screen only.
-            android.view.WindowManager.LayoutParams lp = getWindow().getAttributes();
-            lp.screenBrightness = pct / 100f;
-            getWindow().setAttributes(lp);
-        }
+        getSharedPreferences(Ui.PREFS, 0).edit().putInt("dim", pct).apply();
+        HomeKeyService.dim(pct);
         showLevel(pct);
     }
 
