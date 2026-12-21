@@ -10,7 +10,11 @@ Everything here is reversible. Nothing is deleted from the TV: packages are disa
 |---|---|
 | TV | TCL 58" Fire TV, model `58S571F` (`AFTDEC012E`, device `ginza`) |
 | OS | Fire OS 8.1.8.6 (Android 11, 32-bit ARM, MediaTek) |
+| Build | `RS8186/3975`, security patch 2025-12-01 |
 | RAM | 1.8 GB |
+| Audio | Sonos Beam (Gen 2, model `S31`, software 98.1) on HDMI eARC |
+| Remote | Amazon Fire TV Remote over Bluetooth |
+| Launcher | Projectivy Launcher 4.74 |
 
 Other Fire OS 8 TVs should behave similarly, but package names vary by model. Check with `adb shell pm list packages` first.
 
@@ -100,6 +104,7 @@ Then in Projectivy:
 - Settings > General > Override current launcher: On
 - Settings > Appearance > Wallpaper > Launcher wallpaper: None (dark background)
 - Edit categories > TV Apps: Grid on, Show title off, Size M, Sort: Last used
+- Edit categories > TV Apps > Manage apps: Amazon Luna off
 - Edit categories > every other category (Mobile Apps, Settings, Display, Applications, System, About): Visible off
 - During onboarding: allowed "read TV listings", declined notification access and usage reporting
 
@@ -111,7 +116,8 @@ Do not `am force-stop com.spocky.projengmenu`. Android switches off a force-stop
 
 ### Limits found
 
-- **Continue watching row:** Projectivy's Watch Next channel is on but shows nothing so far. Most of the streaming apps hold `WRITE_EPG_DATA`, so they are able to publish in-progress titles; whether they do on Fire OS is not yet tested. `adb shell content query` cannot answer this, because the shell user only sees its own rows.
+- **Continue watching row:** Projectivy's Watch Next channel is on, but Prime Video does not feed it. Tested by resuming an in-progress episode for about five minutes and returning Home: no Watch Next row appeared. The other streaming apps hold `WRITE_EPG_DATA` and are untested. `adb shell content query` cannot answer this, because the shell user only sees its own rows.
+- **Soundbar volume lag:** with a soundbar on HDMI eARC, volume presses are relayed TV to soundbar over HDMI-CEC. Fire OS will not let the remote control an ARC-connected soundbar by infrared instead: Equipment Control > Add Equipment > Soundbar answers "Setup is not required" and only offers manual setup for optical connections.
 - **Photo folder wallpaper:** the Folder and Media file wallpaper sources need Projectivy Premium.
 - **Updates:** a Fire OS update can re-enable packages or break the launcher override. Re-run the scripts if so.
 
