@@ -78,7 +78,7 @@ final class Album {
             JSONArray photos = stream.optJSONArray("photos");
             if (photos == null) throw new Exception("album not found or not public");
 
-            // Every still photo in the album: file name -> {guid, checksum of the largest rendition}.
+            // Every landscape still photo in the album: file name -> {guid, checksum of the largest rendition}.
             java.util.Map<String, String[]> album = new java.util.HashMap<String, String[]>();
             for (int i = 0; i < photos.length(); i++) {
                 JSONObject p = photos.getJSONObject(i);
@@ -87,12 +87,18 @@ final class Album {
                 if (ds == null) continue;
                 String best = null;
                 int bestH = 0;
+                boolean wide = false;
                 for (Iterator<String> it = ds.keys(); it.hasNext(); ) {
                     JSONObject d = ds.getJSONObject(it.next());
                     int h = Math.max(d.optInt("height", 0), d.optInt("width", 0));
-                    if (best == null || h > bestH) { best = d.optString("checksum"); bestH = h; }
+                    if (best == null || h > bestH) {
+                        best = d.optString("checksum");
+                        bestH = h;
+                        wide = d.optInt("width", 0) > d.optInt("height", 0);
+                    }
                 }
-                if (best != null && !best.isEmpty())
+                // Landscape only: portraits lose too much when cropped to a TV screen.
+                if (wide && best != null && !best.isEmpty())
                     album.put(p.getString("photoGuid").replaceAll("[^0-9A-Za-z-]", "") + ".jpg", new String[]{p.getString("photoGuid"), best});
             }
 

@@ -104,7 +104,7 @@ public class SettingsActivity extends Activity {
             String name = sp.getString("albumName", ""), err = sp.getString("albumError", "");
             long t = sp.getLong("albumSynced", 0);
             s = "Background album: " + (name.isEmpty() ? "iCloud shared album" : name) + "\n"
-                    + Album.photos(this).size() + " of " + sp.getInt("albumTotal", 0) + " photos on this TV"
+                    + Album.photos(this).size() + " of " + sp.getInt("albumTotal", 0) + " landscape photos on this TV"
                     + (t > 0 ? ", checked " + DateUtils.getRelativeTimeSpanString(t) : ", not checked yet")
                     + (err.isEmpty() ? "" : "\nLast error: " + err);
         }
