@@ -33,7 +33,10 @@ public class SettingsActivity extends Activity {
         col.addView(title);
 
         row(col, "TV Settings", new Runnable() {
-            @Override public void run() { open(new Intent(Settings.ACTION_SETTINGS)); }
+            @Override public void run() {
+                HomeKeyService.bypassUntil = SystemClock.elapsedRealtime() + 5000;
+                open(new Intent(Settings.ACTION_SETTINGS));
+            }
         }).requestFocus();
         albumRow = row(col, "", new Runnable() {
             @Override public void run() { askAlbum(); }

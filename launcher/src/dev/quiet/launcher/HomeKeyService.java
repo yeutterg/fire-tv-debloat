@@ -2,6 +2,8 @@ package dev.quiet.launcher;
 
 import android.accessibilityservice.AccessibilityService;
 import android.content.Intent;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.view.KeyEvent;
 import android.view.accessibility.AccessibilityEvent;
@@ -14,6 +16,8 @@ public class HomeKeyService extends AccessibilityService {
     private static final String STOCK = "com.amazon.tv.launcher";
     /** Set from Settings > "Amazon home" so the stock home can be visited on purpose. */
     static volatile long bypassUntil;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private int seq;
 
     @Override protected boolean onKeyEvent(KeyEvent e) {
         if (e.getKeyCode() != KeyEvent.KEYCODE_HOME) return false;
@@ -26,9 +30,16 @@ public class HomeKeyService extends AccessibilityService {
 
     @Override public void onAccessibilityEvent(AccessibilityEvent e) {
         if (e.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return;
+        final int mine = ++seq;
         if (!STOCK.contentEquals(e.getPackageName() == null ? "" : e.getPackageName())) return;
-        String cls = String.valueOf(e.getClassName());
-        if (cls.contains("HomeActivity") && SystemClock.elapsedRealtime() > bypassUntil) goHome();
+        if (!String.valueOf(e.getClassName()).contains("HomeActivity")) return;
+        // Fire TV opens Settings and some other screens by way of its home screen. Wait a moment
+        // and only take over if the stock home is still what is showing.
+        handler.postDelayed(new Runnable() {
+            @Override public void run() {
+                if (seq == mine && SystemClock.elapsedRealtime() > bypassUntil) goHome();
+            }
+        }, 700);
     }
 
     private void goHome() {

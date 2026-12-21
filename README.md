@@ -94,7 +94,7 @@ This does not remove video ads inside streaming apps. Those are stitched into th
 | Ads | Banner at the top and a Sponsored row remain, even with DNS blocking | None |
 | Layout | Fixed. Continue Watching was the sixth row down | Fully customizable |
 
-Current state of the test TV: Projectivy is the default. Amazon home is still installed, with autoplay off (Settings > Preferences > Featured Content > Allow Video Autoplay and Allow Audio Autoplay: Off).
+Current state of the test TV: Quiet (below) is the default, with Projectivy installed as a fallback. Amazon home is still installed, with autoplay off (Settings > Preferences > Featured Content > Allow Video Autoplay and Allow Audio Autoplay: Off).
 
 While Projectivy's override is on, it also pulls focus back from the Appstore when that is opened over ADB. To install an app, switch to Amazon home, install from its search, then switch back. The override survives a reboot.
 
@@ -115,7 +115,7 @@ adb -s <tv-ip>:5555 shell settings put secure accessibility_enabled 0
 
 ## Quiet, a custom launcher
 
-[`launcher/`](launcher/) holds a minimal open-source home screen built for this TV: a photo background from an iCloud Shared Album, the time, a settings gear, in-progress titles and recent apps. It is built and has had one short run on the TV, but is not yet the daily home screen. See its README.
+[`launcher/`](launcher/) holds a minimal open-source home screen built for this TV: a photo background from an iCloud Shared Album, the time, a settings gear, in-progress titles and recent apps. It is the current home screen on the test TV; Projectivy stays installed as a fallback. See its README.
 
 ## Projectivy Launcher
 
