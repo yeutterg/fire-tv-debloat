@@ -1,7 +1,10 @@
 package dev.quiet.launcher;
 
 import android.app.Activity;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.drawable.ColorDrawable;
@@ -42,6 +45,15 @@ public class HomeActivity extends Activity {
     private final Bitmap[] held = new Bitmap[2];
     private String sig = "";
     private boolean visible, adjusting;
+    // True from when the TV is switched on (or Home is returned to from another app) until a button is pressed:
+    // during that time the first app is the selection, whatever was selected before.
+    private boolean fresh = true, inside;
+    private final BroadcastReceiver power = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) {
+            fresh = true;
+            if (Intent.ACTION_SCREEN_ON.equals(i.getAction())) focusFirst();
+        }
+    };
     private static final int SLIDER_DP = 132;
     private ImageView sun;
     private FrameLayout slider;
@@ -56,6 +68,9 @@ public class HomeActivity extends Activity {
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        IntentFilter onOff = new IntentFilter(Intent.ACTION_SCREEN_ON);
+        onOff.addAction(Intent.ACTION_SCREEN_OFF);
+        registerReceiver(power, onOff);
         getWindow().setBackgroundDrawable(new ColorDrawable(0xFF000000));
         w = getResources().getDisplayMetrics().widthPixels;
         h = getResources().getDisplayMetrics().heightPixels;
@@ -85,7 +100,7 @@ public class HomeActivity extends Activity {
         clock.setShadowLayer(12f, 0f, 2f, 0x8C000000);
         final ImageView gear = topButton(Ui.Glyph.GEAR);
         gear.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { startActivity(new Intent(HomeActivity.this, SettingsActivity.class)); }
+            @Override public void onClick(View v) { inside = true; startActivity(new Intent(HomeActivity.this, SettingsActivity.class)); }
         });
         sun = topButton(Ui.Glyph.SUN);
         sun.setOnClickListener(new View.OnClickListener() {
@@ -227,7 +242,9 @@ public class HomeActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         visible = true;
+        inside = false;
         Backlight.auto(this);
+        if (fresh) focusFirst();
         refresh();
         photos = Album.photos(this);
         ui.removeCallbacks(rotate);
@@ -246,6 +263,7 @@ public class HomeActivity extends Activity {
     /** While another app is in front, hold no photo in memory. */
     @Override protected void onStop() {
         super.onStop();
+        if (!inside) fresh = true;   // not for this launcher's own Settings and All Apps screens
         for (int i = 0; i < 2; i++) {
             photo[i].animate().cancel();
             photo[i].setAlpha(0f);
@@ -345,11 +363,34 @@ public class HomeActivity extends Activity {
         all.image.setPadding(aw / 3, aw / 8, aw / 3, aw / 8);
         all.art.setBackgroundColor(0x40FFFFFF);
         all.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { startActivity(new Intent(HomeActivity.this, AllAppsActivity.class)); }
+            @Override public void onClick(View v) { inside = true; startActivity(new Intent(HomeActivity.this, AllAppsActivity.class)); }
         });
         appsRow.addView(all);
-        View first = shows.isEmpty() ? appsRow.getChildAt(0) : showsRow.getChildAt(0);
-        if (first != null && !sun.isFocused()) first.requestFocus();
+        if (fresh) focusFirst();
+        else if (!sun.isFocused()) {
+            View first = shows.isEmpty() ? appsRow.getChildAt(0) : showsRow.getChildAt(0);
+            if (first != null) first.requestFocus();
+        }
+    }
+
+    /** Selects the first app, closing the brightness slider if it was left open. */
+    private void focusFirst() {
+        adjust(false);
+        View first = appsRow.getChildCount() > 0 ? appsRow.getChildAt(0) : showsRow.getChildAt(0);
+        if (first == null) return;
+        showsScroll.scrollTo(0, 0);
+        appsScroll.scrollTo(0, 0);
+        first.requestFocus();
+    }
+
+    @Override public boolean dispatchKeyEvent(KeyEvent e) {
+        fresh = false;
+        return super.dispatchKeyEvent(e);
+    }
+
+    @Override protected void onDestroy() {
+        try { unregisterReceiver(power); } catch (Exception ignored) { }
+        super.onDestroy();
     }
 
     private void nextPhoto() {
