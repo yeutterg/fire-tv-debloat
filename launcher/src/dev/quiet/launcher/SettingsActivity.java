@@ -203,7 +203,7 @@ public class SettingsActivity extends Activity {
 
     private void sync() {
         refreshRow.setText("Refresh photos now\nChecking iCloud...");
-        HomeActivity.bg.execute(new Runnable() {
+        HomeActivity.net.execute(new Runnable() {
             @Override public void run() {
                 Album.sync(SettingsActivity.this);
                 runOnUiThread(new Runnable() {

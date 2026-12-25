@@ -12,6 +12,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.Process;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
@@ -30,8 +31,10 @@ import java.util.concurrent.Executors;
 
 /** The home screen: a photo, the time, a settings gear, in-progress titles and recent apps. Nothing else. */
 public class HomeActivity extends Activity {
-    static final ExecutorService bg = Executors.newSingleThreadExecutor();
-    private static final long ROTATE_MS = 12 * 1000, SYNC_MS = 12L * 3600 * 1000;
+    // Three queues, so the first photo never waits for the app list or for a round of downloads.
+    static final ExecutorService bg = Executors.newSingleThreadExecutor(), net = Executors.newSingleThreadExecutor();
+    private static final ExecutorService decode = Executors.newSingleThreadExecutor();
+    private static final long ROTATE_MS = 12 * 1000, SYNC_MS = 12L * 3600 * 1000, SYNC_DELAY_MS = 10 * 1000;
     private static final int RECENT = 8;
 
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -55,7 +58,7 @@ public class HomeActivity extends Activity {
         }
     };
     private static final int SLIDER_DP = 132;
-    private ImageView sun;
+    private ImageView sun, gear;
     private FrameLayout slider;
     private View level;
 
@@ -64,6 +67,9 @@ public class HomeActivity extends Activity {
             nextPhoto();
             ui.postDelayed(this, ROTATE_MS);
         }
+    };
+    private final Runnable sync = new Runnable() {
+        @Override public void run() { syncAlbum(); }
     };
 
     @Override protected void onCreate(Bundle b) {
@@ -98,7 +104,7 @@ public class HomeActivity extends Activity {
         clock.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
         clock.setLetterSpacing(0.02f);
         clock.setShadowLayer(12f, 0f, 2f, 0x8C000000);
-        final ImageView gear = topButton(Ui.Glyph.GEAR);
+        gear = topButton(Ui.Glyph.GEAR);
         gear.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { inside = true; startActivity(new Intent(HomeActivity.this, SettingsActivity.class)); }
         });
@@ -132,6 +138,7 @@ public class HomeActivity extends Activity {
         gear.setNextFocusLeftId(sun.getId());
         gear.setNextFocusRightId(gear.getId());
         gear.setNextFocusUpId(gear.getId());
+        topFocusable(false);   // until the rows are in, or the system would select one of these by itself
         top.addView(sun, gl);
         top.addView(gear, new LinearLayout.LayoutParams(gl));
         top.addView(clock);
@@ -190,6 +197,11 @@ public class HomeActivity extends Activity {
         return v;
     }
 
+    private void topFocusable(boolean on) {
+        sun.setFocusable(on);
+        gear.setFocusable(on);
+    }
+
     /** The TV backlight, 0-100, as last set from here. The TV offers no way to read it back. */
     private int brightness() {
         return getSharedPreferences(Ui.PREFS, 0).getInt("light", 60);
@@ -245,12 +257,17 @@ public class HomeActivity extends Activity {
         inside = false;
         Backlight.auto(this);
         if (fresh) focusFirst();
-        refresh();
         photos = Album.photos(this);
         ui.removeCallbacks(rotate);
-        ui.post(rotate);
-        long last = getSharedPreferences(Ui.PREFS, 0).getLong("albumSynced", 0);
-        if (System.currentTimeMillis() - last > SYNC_MS) syncAlbum();
+        rotate.run();
+        refresh();
+        // With photos to show already, let the screen settle and the network come up before fetching more.
+        ui.removeCallbacks(sync);
+        if (syncDue()) ui.postDelayed(sync, photos.isEmpty() ? 0 : SYNC_DELAY_MS);
+    }
+
+    private boolean syncDue() {
+        return System.currentTimeMillis() - getSharedPreferences(Ui.PREFS, 0).getLong("albumSynced", 0) > SYNC_MS;
     }
 
     @Override protected void onPause() {
@@ -258,6 +275,7 @@ public class HomeActivity extends Activity {
         visible = false;
         adjust(false);
         ui.removeCallbacks(rotate);
+        ui.removeCallbacks(sync);
     }
 
     /** While another app is in front, hold no photo in memory. */
@@ -276,6 +294,7 @@ public class HomeActivity extends Activity {
         super.onNewIntent(i);
         if (i.getBooleanExtra("home", false)) {
             sig = "";
+            fresh = true;
             showsScroll.scrollTo(0, 0);
             appsScroll.scrollTo(0, 0);
         }
@@ -283,10 +302,12 @@ public class HomeActivity extends Activity {
 
     @Override public void onBackPressed() { }
 
-    void syncAlbum() {
-        bg.execute(new Runnable() {
+    private void syncAlbum() {
+        net.execute(new Runnable() {
             @Override public void run() {
-                final boolean changed = Album.sync(HomeActivity.this);
+                Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND);
+                // Another sync may have finished while this one waited its turn.
+                final boolean changed = syncDue() && Album.sync(HomeActivity.this);
                 ui.post(new Runnable() {
                     @Override public void run() {
                         boolean first = photos.isEmpty();
@@ -323,6 +344,9 @@ public class HomeActivity extends Activity {
     }
 
     private void build(List<Shows.Show> shows, List<Apps.App> apps) {
+        // Removing the selected tile makes the system select something else, and that would be a top button.
+        boolean keepTop = !fresh && (sun.isFocused() || gear.isFocused());
+        if (!keepTop) topFocusable(false);
         showsRow.removeAllViews();
         appsRow.removeAllViews();
         int sw = w * 19 / 100, aw = w * 125 / 1000;
@@ -366,11 +390,8 @@ public class HomeActivity extends Activity {
             @Override public void onClick(View v) { inside = true; startActivity(new Intent(HomeActivity.this, AllAppsActivity.class)); }
         });
         appsRow.addView(all);
-        if (fresh) focusFirst();
-        else if (!sun.isFocused()) {
-            View first = shows.isEmpty() ? appsRow.getChildAt(0) : showsRow.getChildAt(0);
-            if (first != null) first.requestFocus();
-        }
+        if (!keepTop) focusFirst();
+        topFocusable(true);
     }
 
     /** Selects the first app, closing the brightness slider if it was left open. */
@@ -384,7 +405,13 @@ public class HomeActivity extends Activity {
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
-        fresh = false;
+        // Only a deliberate press counts. The power button, volume and stray key releases do not.
+        if (e.getAction() == KeyEvent.ACTION_DOWN) switch (e.getKeyCode()) {
+            case KeyEvent.KEYCODE_DPAD_UP: case KeyEvent.KEYCODE_DPAD_DOWN:
+            case KeyEvent.KEYCODE_DPAD_LEFT: case KeyEvent.KEYCODE_DPAD_RIGHT:
+            case KeyEvent.KEYCODE_DPAD_CENTER: case KeyEvent.KEYCODE_ENTER:
+                fresh = false;
+        }
         return super.dispatchKeyEvent(e);
     }
 
@@ -407,7 +434,7 @@ public class HomeActivity extends Activity {
         }
         File pick = order.remove(0);
         final File f = pick;
-        bg.execute(new Runnable() {
+        decode.execute(new Runnable() {
             @Override public void run() {
                 BitmapFactory.Options o = new BitmapFactory.Options();
                 o.inJustDecodeBounds = true;
@@ -419,9 +446,17 @@ public class HomeActivity extends Activity {
                 // Keep the pixels on the GPU only, instead of a second copy in app memory.
                 if (android.os.Build.VERSION.SDK_INT >= 26) o.inPreferredConfig = Bitmap.Config.HARDWARE;
                 final Bitmap bm = BitmapFactory.decodeFile(f.getPath(), o);
-                if (bm == null) return;
                 ui.post(new Runnable() {
                     @Override public void run() {
+                        if (bm == null) {
+                            // Replaced by a sync, or damaged: skip it, at once if the screen is still black.
+                            photos.remove(f);
+                            order.remove(f);
+                            if (visible && showing == null && !photos.isEmpty()) nextPhoto();
+                            return;
+                        }
+                        if (!visible) { bm.recycle(); return; }
+                        boolean first = showing == null;
                         final ImageView in = photo[1 - front], out = photo[front];
                         front = 1 - front;
                         showing = f;
@@ -431,7 +466,7 @@ public class HomeActivity extends Activity {
                         in.setImageBitmap(bm);
                         in.setAlpha(0f);
                         restack();
-                        in.animate().alpha(1f).setDuration(1200).withEndAction(new Runnable() {
+                        in.animate().alpha(1f).setDuration(first ? 300 : 1200).withEndAction(new Runnable() {
                             @Override public void run() {
                                 out.setAlpha(0f);
                                 release(outIdx);
